@@ -43,3 +43,13 @@ through SignalR, with the real countdowns. Run it after a Debug build and `npm c
 
 The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules and MVP.
 The host loads its default question bank from `src/Timtek.Fibbage.Web/Data/questions.json`.
+
+## Development cost log
+
+Estimated costs use $0.01 USD per AI Credit (AIC). The initial MVP cost about £1,
+depending on the exchange rate.
+
+| Date | Task or milestone | AIC used | Total AIC | Est. cost (USD) | Est. total (USD) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2026-12-02 | Built the initial playable MVP with GPT-6.2 Sol. | 131.99 | 131.99 | $1.32 | $1.32 |
+| 2026-12-02 | Added the repository cost-tracking instruction and running log. | Pending | 131.99 | Pending | $1.32 |

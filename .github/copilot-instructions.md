@@ -21,3 +21,8 @@ Use the [Fibbage Design Spec](../docs/Fibbage/Fibbage%20Design%20Spec.md) for pr
 - Award 1,000 points for voting correctly and 500 points to a bluff's author per opponent fooled. Fast-vote and streak bonuses are optional, not part of baseline scoring. The final leaderboard shows total score, correct answers, players fooled, and best bluff.
 - The first matching bluff wins. Reject subsequent duplicates and bluffs matching the truth with the same retry message; compare ignoring case and surrounding whitespace.
 - The target experience is twelve colleagues joining on phones and finishing ten rounds in under fifteen minutes. Custom office question packs are a design goal; a pack editor and JSON import/export are optional expansions.
+
+## Development cost tracking
+
+- At the end of each completed task or milestone, append a row to the [development cost log](../README.md#development-cost-log). Briefly describe what changed and record the AI Credits (AIC) used, the running AIC total, and the estimated cost for both the entry and the running total.
+- Estimate costs at USD $0.01 per AIC unless the rate changes. Calculate the running cost from the unrounded credit total before rounding to cents. If usage is unavailable, mark the entry as pending and keep the last confirmed totals until it can be reconciled. Count each credit only once, including when a milestone wraps up tasks already logged.
