@@ -1,0 +1,23 @@
+# Copilot instructions for Timtek.Fibbage
+
+Use the [Fibbage Design Spec](../docs/Fibbage/Fibbage%20Design%20Spec.md) for product requirements and the [README](../README.md) for LAN setup.
+
+## Build and test
+
+- Restore the local browser client with `npm ci --prefix .\src\Timtek.Fibbage.Web`, then build with `dotnet build` (requires the .NET 11 SDK).
+- Run the unit suite with `& 'C:\NCrunch Console Tool\NCrunch.exe' Timtek.Fibbage.slnx /O NCrunchResults -NCrunchCacheStoragePath C:\NCrunchCache`. Append `-TestsToExecuteAutomatically "HasCategory 'HostHandoff'"` to run a single spec.
+- Run `npm run smoke --prefix .\src\Timtek.Fibbage.Web` after a Debug build to exercise a full round through SignalR. It starts its own loopback server.
+
+## Architecture
+
+- LAN Fibbage is a browser-based bluffing game for 3–12 players on the same local network. Players join by display name from phones, tablets, or PCs; the lobby shows connected players, readiness, and the current host.
+- `Timtek.Fibbage.Game` owns game state, lobby management, question selection, round progression, validation and scoring. Keep this project independent of ASP.NET Core, SignalR and the UI. Use `TimeProvider` and a supplied question bank to exercise deadlines and scoring in-process.
+- `Timtek.Fibbage.Web` hosts a single in-memory `GameRoom`, serializes state changes, and tracks SignalR connections by browser seat. SignalR sends invalidation notifications; Razor Pages and browser JavaScript fetch and render the per-browser `GameView`. Keep `GameState` and seat credentials out of SignalR payloads, and keep game rules out of the UI.
+- The game moves from lobby to repeated question, bluff submission, voting, and score reveal phases, then to a final leaderboard. The MVP covers that complete flow and a question bank of 50–100 questions.
+
+## Gameplay conventions
+
+- Keep submissions hidden during the 30-second writing phase. For voting, show the shuffled truth and bluffs without revealing which is correct or who wrote each bluff. Players cannot vote for their own bluff and may abstain when the 20-second timer expires. The server reveals the truth, player choices, and points after voting.
+- Award 1,000 points for voting correctly and 500 points to a bluff's author per opponent fooled. Fast-vote and streak bonuses are optional, not part of baseline scoring. The final leaderboard shows total score, correct answers, players fooled, and best bluff.
+- The first matching bluff wins. Reject subsequent duplicates and bluffs matching the truth with the same retry message; compare ignoring case and surrounding whitespace.
+- The target experience is twelve colleagues joining on phones and finishing ten rounds in under fifteen minutes. Custom office question packs are a design goal; a pack editor and JSON import/export are optional expansions.

@@ -1,0 +1,77 @@
+@page
+@model Timtek.Fibbage.Web.Pages.IndexModel
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0066cc">
+    <title>LAN Fibbage | Timtek Systems</title>
+    <link rel="stylesheet" href="/game.css">
+    <script defer src="/vendor/signalr.js"></script>
+    <script defer src="/game.js"></script>
+</head>
+<body>
+    <header class="masthead">
+        <div class="brand">
+            <img src="/timtek-logo.png" width="56" alt="Timtek Systems logo">
+            <span>Timtek Systems</span>
+        </div>
+        <p class="eyebrow">The lunchtime bluffing game</p>
+        <h1>LAN Fibbage</h1>
+        <p>Make up a lie. Spot the truth. Try not to laugh.</p>
+    </header>
+    <main>
+        <p id="connection" role="status">Connecting to the game&hellip;</p>
+        <p id="error" role="alert" hidden></p>
+        <section id="join" aria-labelledby="join-title" hidden>
+            <h2 id="join-title">Join the game</h2>
+            <p>Play with 3&ndash;12 colleagues on the same network.</p>
+            <form id="join-form">
+                <label for="name">Your display name</label>
+                <input id="name" maxlength="24" autocomplete="nickname" required>
+                <button>Join lobby</button>
+            </form>
+        </section>
+        <section id="lobby" aria-labelledby="lobby-title" hidden>
+            <h2 id="lobby-title">Lobby</h2>
+            <p id="lobby-message"></p>
+            <button id="ready" type="button" class="secondary">Mark ready</button>
+            <form id="start-form" hidden>
+                <label for="round-count">Rounds</label>
+                <select id="round-count">
+                    <option value="1">1 (quick round)</option>
+                    <option value="5">5</option>
+                    <option value="10" selected>10</option>
+                </select>
+                <button id="start">Start game</button>
+            </form>
+        </section>
+        <section id="round" aria-labelledby="phase" hidden>
+            <div class="round-header">
+                <div>
+                    <p id="round-number" class="eyebrow"></p>
+                    <h2 id="phase" aria-live="polite"></h2>
+                </div>
+                <p id="timer" aria-label="Seconds remaining"></p>
+            </div>
+            <p id="category" class="eyebrow"></p>
+            <p id="prompt"></p>
+            <form id="bluff-form" hidden>
+                <label for="bluff">Your most believable fake answer</label>
+                <input id="bluff" maxlength="100" autocomplete="off" required>
+                <button>Submit bluff</button>
+            </form>
+            <p id="waiting" role="status" hidden></p>
+            <ol id="answers" hidden></ol>
+            <p id="explanation" hidden></p>
+            <ul id="choices" hidden></ul>
+        </section>
+        <section id="standings" aria-labelledby="standings-title" hidden>
+            <h2 id="standings-title">Players</h2>
+            <ol id="players"></ol>
+            <button id="reset" type="button" hidden>Back to lobby</button>
+        </section>
+    </main>
+</body>
+</html>

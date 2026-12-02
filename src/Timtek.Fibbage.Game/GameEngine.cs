@@ -1,0 +1,342 @@
+using System.Collections.Immutable;
+
+namespace Timtek.Fibbage.Game;
+
+/// <summary>Applies the rules and produces player-specific views without web dependencies.</summary>
+public sealed class GameEngine
+{
+    private const int MinimumPlayers = 3;
+    private const int MaximumPlayers = 12;
+    private const int MaximumRounds = 10;
+    private const int CorrectVotePoints = 1000;
+    private const int FooledPlayerPoints = 500;
+    private readonly TimeProvider timeProvider;
+    private readonly Random random;
+    private readonly ImmutableArray<Question> questions;
+
+    /// <summary>Initializes the engine with its clock, shuffle source, and question bank.</summary>
+    public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<Question> questions)
+    {
+        this.timeProvider = timeProvider;
+        this.random = random;
+        this.questions = [.. questions];
+    }
+
+    /// <summary>Applies a game action to an immutable room state.</summary>
+    public GameResult Apply(GameState state, GameAction action)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var current = Advance(state, now);
+        return action switch
+        {
+            Join join => JoinLobby(current, join),
+            SetPresence presence => ChangePresence(current, presence),
+            SetReady ready => ChangeReadiness(current, ready),
+            Start start => StartGame(current, start, now),
+            SubmitBluff bluff => RecordBluff(current, bluff),
+            CastVote vote => RecordVote(current, vote),
+            Tick => new GameResult(current),
+            Reset reset => ResetGame(current, reset),
+            null => throw new ArgumentNullException(nameof(action))
+        };
+    }
+
+    /// <summary>Projects the state the requesting browser is allowed to see.</summary>
+    public GameView View(GameState state, Guid session)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var player = FindPlayer(state, session);
+        var round = state.Round;
+        var voting = state.Phase == GamePhase.Voting;
+        var revealed = state.Phase is GamePhase.Reveal or GamePhase.Intermission;
+        var finished = state.Phase == GamePhase.Finished;
+        var submitted = player is not null && round?.Answers.Any(answer => answer.AuthorId == player.Id) == true;
+        var voted = player is not null && round?.Votes.Any(vote => vote.PlayerId == player.Id) == true;
+
+        ImmutableArray<AnswerView> answers = voting || revealed
+            ? [.. round!.Answers.Select(answer => new AnswerView(answer.Id, answer.Text,
+                voting && player is { Online: true } && !voted && answer.AuthorId != player.Id,
+                revealed ? answer.AuthorId : null))]
+            : [];
+        ImmutableArray<ChoiceView> choices = revealed
+            ? [.. state.Players.Select(seat => new ChoiceView(seat.Id,
+                round!.Votes.FirstOrDefault(vote => vote.PlayerId == seat.Id)?.AnswerId))]
+            : [];
+        var truth = revealed ? round!.Answers.Single(answer => answer.AuthorId is null).Id : (Guid?)null;
+
+        var seats = state.Players.Select(seat => new PlayerView(seat.Id, seat.Name, seat.Online,
+            seat.Ready, seat.Score, seat.Correct, seat.Fooled,
+            revealed ? round!.Points.GetValueOrDefault(seat.Id) : 0,
+            finished ? seat.BestBluff : null, finished ? seat.BestBluffVotes : 0));
+        if (state.Phase != GamePhase.Lobby)
+        {
+            seats = seats.OrderByDescending(seat => seat.Score);
+        }
+
+        var playersNeeded = PlayersNeededToStart(state);
+        return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, state.Questions.Length, playersNeeded,
+            player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, [.. seats], answers,
+            choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted);
+    }
+
+    private static GameResult JoinLobby(GameState state, Join action)
+    {
+        if (FindPlayer(state, action.Session) is not null)
+        {
+            return ChangePresence(state, new SetPresence(action.Session, true));
+        }
+
+        if (state.Phase != GamePhase.Lobby)
+        {
+            return new GameResult(state, "A game is in progress. You can join when the lobby reopens.");
+        }
+
+        var name = action.Name?.Trim();
+        if (!IsValidText(name, 24))
+        {
+            return new GameResult(state, "Enter a display name between 1 and 24 characters.");
+        }
+
+        var players = state.Players;
+        var available = players.FirstOrDefault(seat => !seat.Online);
+        if (players.Length >= MaximumPlayers)
+        {
+            if (available is null)
+            {
+                return new GameResult(state, "The lobby is full.");
+            }
+
+            players = players.Remove(available);
+        }
+
+        if (players.Any(seat => SameText(seat.Name, name)))
+        {
+            return new GameResult(state, "That display name is already in use.");
+        }
+
+        var player = new Player(Guid.NewGuid(), action.Session, name);
+        return new GameResult(state with { Players = players.Add(player), HostId = state.HostId ?? player.Id });
+    }
+
+    private static GameResult ChangePresence(GameState state, SetPresence action)
+    {
+        var player = FindPlayer(state, action.Session);
+        if (player is null || player.Online == action.Online)
+        {
+            return new GameResult(state);
+        }
+
+        var updated = player with { Online = action.Online };
+        var players = state.Players.Replace(player, updated);
+        var host = players.FirstOrDefault(seat => seat.Id == state.HostId && seat.Online)
+            ?? players.FirstOrDefault(seat => seat.Online);
+        return new GameResult(state with { Players = players, HostId = host?.Id });
+    }
+
+    private static GameResult ChangeReadiness(GameState state, SetReady action)
+    {
+        var player = FindPlayer(state, action.Session);
+        if (state.Phase != GamePhase.Lobby || player is not { Online: true })
+        {
+            return new GameResult(state, "Readiness can only be changed by players in the lobby.");
+        }
+
+        if (player.Ready == action.Ready)
+        {
+            return new GameResult(state);
+        }
+
+        var updated = player with { Ready = action.Ready };
+        return new GameResult(state with { Players = state.Players.Replace(player, updated) });
+    }
+
+    private GameResult StartGame(GameState state, Start action, DateTime now)
+    {
+        if (state.Phase != GamePhase.Lobby || !IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the lobby host can start the game.");
+        }
+
+        if (PlayersNeededToStart(state) > 0)
+        {
+            return new GameResult(state, "At least three connected players are needed.");
+        }
+
+        if (action.Rounds < 1 || action.Rounds > Math.Min(MaximumRounds, questions.Length))
+        {
+            return new GameResult(state, $"Choose between 1 and {Math.Min(MaximumRounds, questions.Length)} rounds.");
+        }
+
+        var shuffled = questions.ToArray();
+        random.Shuffle(shuffled);
+        var selected = shuffled.Take(action.Rounds);
+        var started = BeginRound(state with { Questions = [.. selected] }, now);
+        return new GameResult(started);
+    }
+
+    private static GameResult RecordBluff(GameState state, SubmitBluff action)
+    {
+        var player = FindPlayer(state, action.Session);
+        if (state.Phase != GamePhase.Writing || state.RoundNumber != action.RoundNumber || player is not { Online: true })
+        {
+            return new GameResult(state, "Bluff submissions are not open for that round.");
+        }
+
+        var round = state.Round!;
+        if (round.Answers.Any(answer => answer.AuthorId == player.Id))
+        {
+            return new GameResult(state, "You have already submitted a bluff.");
+        }
+
+        var text = action.Text?.Trim();
+        if (!IsValidText(text, 100))
+        {
+            return new GameResult(state, "Enter a bluff between 1 and 100 characters.");
+        }
+
+        if (round.Answers.Any(answer => SameText(answer.Text, text)))
+        {
+            return new GameResult(state, "That answer is unavailable. Try a different bluff.");
+        }
+
+        var bluff = new Answer(Guid.NewGuid(), text, player.Id);
+        return new GameResult(state with { Round = round with { Answers = round.Answers.Add(bluff) } });
+    }
+
+    private static GameResult RecordVote(GameState state, CastVote action)
+    {
+        var player = FindPlayer(state, action.Session);
+        if (state.Phase != GamePhase.Voting || state.RoundNumber != action.RoundNumber || player is not { Online: true })
+        {
+            return new GameResult(state, "Voting is not open for that round.");
+        }
+
+        var round = state.Round!;
+        if (round.Votes.Any(vote => vote.PlayerId == player.Id))
+        {
+            return new GameResult(state, "You have already voted.");
+        }
+
+        var choice = round.Answers.FirstOrDefault(answer => answer.Id == action.AnswerId);
+        if (choice is null || choice.AuthorId == player.Id)
+        {
+            return new GameResult(state, "Choose an answer other than your own.");
+        }
+
+        var vote = new Vote(player.Id, choice.Id);
+        return new GameResult(state with { Round = round with { Votes = round.Votes.Add(vote) } });
+    }
+
+    private static GameResult ResetGame(GameState state, Reset action)
+    {
+        if (state.Phase != GamePhase.Finished || !IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the host can reopen the lobby after the game.");
+        }
+
+        var players = state.Players.Where(player => player.Online).Select(player => player with
+        {
+            Ready = false, Score = 0, Correct = 0, Fooled = 0, BestBluff = null, BestBluffVotes = 0
+        });
+        return new GameResult(new GameState { HostId = state.HostId, Players = [.. players] });
+    }
+
+    private GameState Advance(GameState state, DateTime now)
+    {
+        if (state.DeadlineUtc is not DateTime deadline || now < deadline)
+        {
+            return state;
+        }
+
+        return state.Phase switch
+        {
+            GamePhase.Question => state with { Phase = GamePhase.Writing, DeadlineUtc = now.AddSeconds(30) },
+            GamePhase.Writing => OpenVoting(state, now),
+            GamePhase.Voting => Reveal(state, now),
+            GamePhase.Reveal when state.RoundNumber == state.Questions.Length =>
+                state with { Phase = GamePhase.Finished, DeadlineUtc = null },
+            GamePhase.Reveal => state with { Phase = GamePhase.Intermission, DeadlineUtc = now.AddSeconds(5) },
+            GamePhase.Intermission => BeginRound(state, now),
+            _ => state
+        };
+    }
+
+    private static GameState BeginRound(GameState state, DateTime now)
+    {
+        var question = state.Questions[state.RoundNumber];
+        var correct = new Answer(Guid.NewGuid(), question.CorrectAnswer, null);
+        return state with
+        {
+            Phase = GamePhase.Question,
+            DeadlineUtc = now.AddSeconds(5),
+            RoundNumber = state.RoundNumber + 1,
+            Round = new Round(question, [correct], [], ImmutableDictionary<Guid, int>.Empty)
+        };
+    }
+
+    private GameState OpenVoting(GameState state, DateTime now)
+    {
+        var round = state.Round!;
+        var answers = round.Answers.ToArray();
+        random.Shuffle(answers);
+        return state with
+        {
+            Phase = GamePhase.Voting,
+            DeadlineUtc = now.AddSeconds(20),
+            Round = round with { Answers = [.. answers] }
+        };
+    }
+
+    private static GameState Reveal(GameState state, DateTime now)
+    {
+        var round = state.Round!;
+        var answersByAuthor = round.Answers.Where(answer => answer.AuthorId is not null)
+            .ToDictionary(answer => answer.AuthorId!.Value);
+        var votesByPlayer = round.Votes.ToDictionary(vote => vote.PlayerId, vote => vote.AnswerId);
+        var voteCounts = round.Votes.CountBy(vote => vote.AnswerId).ToDictionary();
+        var truth = round.Answers.Single(answer => answer.AuthorId is null);
+        var points = ImmutableDictionary.CreateBuilder<Guid, int>();
+        var players = state.Players.ToBuilder();
+        for (var index = 0; index < players.Count; index++)
+        {
+            var player = players[index];
+            var bluff = answersByAuthor.GetValueOrDefault(player.Id);
+            var fooled = bluff is null ? 0 : voteCounts.GetValueOrDefault(bluff.Id);
+            var correct = votesByPlayer.GetValueOrDefault(player.Id) == truth.Id;
+            var earned = (correct ? CorrectVotePoints : 0) + fooled * FooledPlayerPoints;
+            var newBest = fooled > player.BestBluffVotes;
+            points[player.Id] = earned;
+            players[index] = player with
+            {
+                Score = player.Score + earned,
+                Correct = player.Correct + (correct ? 1 : 0),
+                Fooled = player.Fooled + fooled,
+                BestBluffVotes = newBest ? fooled : player.BestBluffVotes,
+                BestBluff = newBest ? bluff!.Text : player.BestBluff
+            };
+        }
+
+        return state with
+        {
+            Phase = GamePhase.Reveal,
+            DeadlineUtc = now.AddSeconds(10),
+            Players = players.ToImmutable(),
+            Round = round with { Points = points.ToImmutable() }
+        };
+    }
+
+    private static Player? FindPlayer(GameState state, Guid session) =>
+        state.Players.FirstOrDefault(player => player.Session == session);
+
+    private static bool IsHost(GameState state, Guid session) =>
+        FindPlayer(state, session) is { Online: true } player && player.Id == state.HostId;
+
+    private static int PlayersNeededToStart(GameState state) =>
+        Math.Max(0, MinimumPlayers - state.Players.Count(player => player.Online));
+
+    private static bool IsValidText([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value, int maxLength) =>
+        value is { Length: > 0 } && value.Length <= maxLength && !value.Any(char.IsControl);
+
+    private static bool SameText(string first, string second) =>
+        StringComparer.OrdinalIgnoreCase.Equals(first, second);
+}

@@ -1,0 +1,244 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+const connection = new signalR.HubConnectionBuilder()
+    .withUrl("/game")
+    .withAutomaticReconnect([0, 1000, 3000, 5000])
+    .build();
+
+const phaseLabels = {
+    Question: "Here comes the question",
+    Writing: "Write your bluff",
+    Voting: "Which answer is real?",
+    Reveal: "The truth comes out",
+    Intermission: "Next round coming up"
+};
+let state;
+let dirty = false;
+let refreshTask;
+let actionPending = false;
+let timerEndsAt = null;
+let answerSignature;
+let roundNumber;
+
+function show(id, visible) {
+    byId(id).hidden = !visible;
+}
+
+function text(id, value) {
+    byId(id).textContent = value;
+}
+
+function showError(message) {
+    text("error", message);
+    show("error", Boolean(message));
+}
+
+function connectionStatus(message) {
+    text("connection", message);
+    show("connection", Boolean(message));
+}
+
+function renderTimer() {
+    const seconds = timerEndsAt === null ? "" : Math.max(0, Math.ceil((timerEndsAt - performance.now()) / 1000));
+    text("timer", seconds === "" ? "" : `${seconds}s`);
+}
+
+function item(content) {
+    const element = document.createElement("li");
+    element.textContent = content;
+    return element;
+}
+
+function renderAnswers(view) {
+    show("answers", view.answers.length > 0);
+    const signature = JSON.stringify([view.phase, view.roundNumber, view.correctAnswerId, view.answers]);
+    if (signature === answerSignature) return;
+    answerSignature = signature;
+
+    const names = new Map(view.players.map(player => [player.id, player.name]));
+    const entries = view.answers.map(answer => {
+        if (view.phase === "Voting") {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary";
+            button.textContent = answer.text;
+            button.disabled = !answer.canVote;
+            button.addEventListener("click", () => submit("CastVote", view.roundNumber, answer.id));
+            const entry = item("");
+            entry.append(button);
+            return entry;
+        }
+
+        if (answer.id === view.correctAnswerId) {
+            const entry = item(`${answer.text} — the truth`);
+            entry.className = "truth";
+            return entry;
+        }
+
+        return item(`${answer.text} — bluff by ${names.get(answer.authorId)}`);
+    });
+    byId("answers").replaceChildren(...entries);
+}
+
+function renderStandings(view, finished) {
+    text("standings-title", finished ? "Final leaderboard" : view.phase === "Lobby" ? "Lobby players" : "Scores");
+    const entries = view.players.map(player => {
+        const label = player.id === view.you ? `${player.name} (you)` : player.name;
+        if (view.phase === "Lobby") {
+            const status = !player.online ? "away" : player.ready ? "ready" : "not ready";
+            return item(`${label}${player.id === view.host ? " · host" : ""} · ${status}`);
+        }
+
+        const delta = player.roundPoints ? ` (+${player.roundPoints})` : "";
+        const entry = item(`${label} — ${player.score.toLocaleString()}${delta}`);
+        if (finished) {
+            const details = document.createElement("small");
+            const best = player.bestBluff ? ` · Best bluff: ${player.bestBluff} (${player.bestBluffVotes})` : "";
+            details.textContent = `${player.correct} correct · ${player.fooled} fooled${best}`;
+            entry.append(details);
+        }
+        return entry;
+    });
+    byId("players").replaceChildren(...entries);
+}
+
+function render(view) {
+    state = view;
+    const inLobby = view.phase === "Lobby";
+    const finished = view.phase === "Finished";
+    const me = view.players.find(player => player.id === view.you);
+    const host = me && me.id === view.host;
+    show("join", !me && inLobby);
+    show("lobby", Boolean(me) && inLobby);
+    show("round", Boolean(me) && !inLobby && !finished);
+    show("standings", view.players.length > 0);
+    show("start-form", Boolean(host) && inLobby);
+    show("reset", Boolean(host) && finished);
+
+    if (!me && !inLobby) connectionStatus("A game is in progress. You can join when the lobby reopens.");
+    else connectionStatus("");
+
+    const needed = view.playersNeededToStart;
+    text("lobby-message", needed
+        ? `Waiting for ${needed} more ${needed === 1 ? "player" : "players"}.`
+        : host ? "Start when your group is ready." : "Waiting for the host to start.");
+    text("ready", me?.ready ? "Mark not ready" : "Mark ready");
+    byId("start").disabled = needed > 0;
+
+    if (roundNumber !== view.roundNumber) {
+        roundNumber = view.roundNumber;
+        byId("bluff").value = "";
+    }
+
+    text("round-number", `Round ${view.roundNumber} of ${view.totalRounds}`);
+    text("phase", phaseLabels[view.phase] ?? "");
+    text("category", view.category ?? "");
+    text("prompt", view.prompt ?? "");
+    timerEndsAt = view.deadlineUtc
+        ? performance.now() + Date.parse(view.deadlineUtc) - Date.parse(view.serverUtc)
+        : null;
+    renderTimer();
+
+    const writing = view.phase === "Writing";
+    show("bluff-form", writing && !view.submitted);
+    const waiting = writing && view.submitted ? "Bluff submitted. Waiting for voting to open."
+        : view.phase === "Voting" && view.voted ? "Vote recorded. Waiting for the reveal."
+        : "";
+    text("waiting", waiting);
+    show("waiting", Boolean(waiting));
+    renderAnswers(view);
+    text("explanation", view.explanation ?? "");
+    show("explanation", Boolean(view.explanation));
+
+    const names = new Map(view.players.map(player => [player.id, player.name]));
+    const answers = new Map(view.answers.map(answer => [answer.id, answer.text]));
+    const choices = view.choices.map(choice => item(choice.answerId
+        ? `${names.get(choice.playerId)} voted for ${answers.get(choice.answerId)}`
+        : `${names.get(choice.playerId)} abstained`));
+    byId("choices").replaceChildren(...choices);
+    show("choices", choices.length > 0);
+    renderStandings(view, finished);
+}
+
+function refresh() {
+    dirty = true;
+    refreshTask ??= Promise.resolve().then(readUpdates);
+    return refreshTask;
+}
+
+async function readUpdates() {
+    try {
+        while (dirty && connection.state === signalR.HubConnectionState.Connected) {
+            dirty = false;
+            const view = await connection.invoke("GetState");
+            if (connection.state === signalR.HubConnectionState.Connected) render(view);
+        }
+    } catch (error) {
+        if (connection.state === signalR.HubConnectionState.Connected) {
+            console.error(error);
+            connectionStatus("Couldn't load the room. Refresh the page to retry.");
+        }
+    } finally {
+        refreshTask = undefined;
+    }
+}
+
+async function submit(method, ...args) {
+    if (actionPending) return;
+    if (connection.state !== signalR.HubConnectionState.Connected) {
+        showError("You're disconnected. Wait for reconnection and try again.");
+        return;
+    }
+
+    actionPending = true;
+    showError("");
+    try {
+        const error = await connection.invoke(method, ...args);
+        if (error) showError(error);
+        await refresh();
+    } catch (error) {
+        console.error(error);
+        showError("The server couldn't confirm that action. Check the game state before retrying.");
+        await refresh();
+    } finally {
+        actionPending = false;
+    }
+}
+
+function handleForm(id, action) {
+    byId(id).addEventListener("submit", event => {
+        event.preventDefault();
+        void action();
+    });
+}
+
+handleForm("join-form", () => submit("Join", byId("name").value));
+handleForm("start-form", () => submit("Start", Number(byId("round-count").value)));
+handleForm("bluff-form", () => submit("SubmitBluff", state.roundNumber, byId("bluff").value));
+byId("ready").addEventListener("click", () => {
+    const me = state.players.find(player => player.id === state.you);
+    void submit("SetReady", !me.ready);
+});
+byId("reset").addEventListener("click", () => submit("Reset"));
+setInterval(renderTimer, 200);
+
+connection.on("StateChanged", refresh);
+connection.onreconnecting(() => connectionStatus("Connection lost. Reconnecting…"));
+connection.onreconnected(() => {
+    showError("");
+    void refresh();
+});
+connection.onclose(() => connectionStatus("Disconnected. Refresh the page to reconnect."));
+
+async function connect() {
+    try {
+        await connection.start();
+        await refresh();
+    } catch (error) {
+        console.error(error);
+        connectionStatus("Couldn't connect. Refresh the page to retry.");
+    }
+}
+
+void connect();

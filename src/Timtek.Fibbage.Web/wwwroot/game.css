@@ -1,0 +1,61 @@
+:root {
+    color: #17223b;
+    background: #f3f5fc;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    line-height: 1.5;
+    --blue: #0066cc;
+    --purple: #9966cc;
+    --border: #c8c8c8;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+h1, h2, button, .brand { font-weight: 600; }
+h2 { margin: 0 0 .65rem; }
+p { margin: .45rem 0; }
+
+.masthead {
+    border-bottom: .35rem solid transparent;
+    border-image: linear-gradient(90deg, var(--blue), var(--purple)) 1;
+    color: white;
+    background: #17223b;
+    padding: 1.25rem max(1rem, calc((100% - 44rem) / 2)) 1.7rem;
+}
+
+.masthead h1 { font-size: clamp(2.4rem, 8vw, 4rem); line-height: 1; margin: .25em 0; }
+.brand { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.brand img { display: block; height: auto; }
+.eyebrow { font-size: .85rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+
+section {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: .65rem;
+    margin-bottom: 1rem;
+    padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+form { display: grid; gap: .65rem; grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-top: 1rem; }
+label { grid-column: 1 / -1; font-weight: 600; }
+input, select, button { font: inherit; border-radius: .4rem; min-height: 2.75rem; }
+input, select { border: 1px solid #6e778b; color: inherit; padding: .5rem .7rem; width: 100%; }
+button { background: var(--blue); border: 1px solid transparent; color: white; cursor: pointer; padding: .5rem .9rem; }
+button.secondary { background: #eaf2fe; border-color: #9ebbe2; color: #183863; }
+button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363; border-color: #c9cdd5; cursor: default; }
+:is(button, input, select):focus-visible { outline: 3px solid #7043b0; outline-offset: 3px; }
+
+.round-header { display: flex; justify-content: space-between; gap: 1rem; }
+#timer { font-size: 1.35rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#prompt { overflow-wrap: anywhere; font-size: clamp(1.25rem, 5vw, 1.75rem); margin: .4rem 0 1rem; }
+ol, ul { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
+li { margin-block: .4rem; }
+li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+li small { display: block; color: #445273; }
+.truth { font-weight: 600; color: #165532; }
+#error { color: #821f33; background: #ffeff2; border-radius: .4rem; padding: .75rem; margin-bottom: 1rem; }
+
+@media (max-width: 30rem) {
+    form { grid-template-columns: minmax(0, 1fr); }
+}
