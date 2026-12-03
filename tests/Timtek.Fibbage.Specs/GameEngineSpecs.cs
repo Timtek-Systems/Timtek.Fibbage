@@ -62,7 +62,8 @@ internal sealed class GameContextBuilder
 
     internal GameContextBuilder StartGame(bool asHost)
     {
-        context.Action = new Start(asHost ? Host.Session : Guest.Session, 1);
+        context.State = context.State with { LobbyRounds = 1 };
+        context.Action = new Start(asHost ? Host.Session : Guest.Session);
         return this;
     }
 

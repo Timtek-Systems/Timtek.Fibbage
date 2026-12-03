@@ -39,6 +39,7 @@ public sealed class GameEngine
             Join join => JoinLobby(current, join),
             SetPresence presence => ChangePresence(current, presence),
             SetReady ready => ChangeReadiness(current, ready),
+            SetRounds rounds => ChangeRoundCount(current, rounds),
             Start start => StartGame(current, start, now),
             ScheduleStart schedule => ScheduleGame(current, schedule, now),
             CancelScheduledStart cancel => CancelSchedule(current, cancel),
@@ -83,7 +84,8 @@ public sealed class GameEngine
         }
 
         var playersNeeded = PlayersNeededToStart(state);
-        return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, state.Questions.Length, playersNeeded,
+        var totalRounds = state.Phase == GamePhase.Lobby ? GetLobbyRounds(state) : state.Questions.Length;
+        return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, totalRounds, playersNeeded,
             player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, [.. seats], answers,
             choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted)
         {
@@ -163,6 +165,23 @@ public sealed class GameEngine
         return new GameResult(state with { Players = state.Players.Replace(player, updated) });
     }
 
+    private GameResult ChangeRoundCount(GameState state, SetRounds action)
+    {
+        if (state.Phase != GamePhase.Lobby || !IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the lobby host can change the number of rounds.");
+        }
+
+        var error = RoundCountError(action.Rounds);
+        if (error is not null)
+        {
+            return new GameResult(state, error);
+        }
+
+        var updated = GetLobbyRounds(state) == action.Rounds ? state : state with { LobbyRounds = action.Rounds };
+        return new GameResult(updated);
+    }
+
     private GameResult StartGame(GameState state, Start action, DateTime now)
     {
         if (state.Phase != GamePhase.Lobby || !IsHost(state, action.Session))
@@ -175,9 +194,10 @@ public sealed class GameEngine
             return new GameResult(state, "At least three connected players are needed.");
         }
 
-        var error = RoundCountError(action.Rounds);
+        var rounds = GetLobbyRounds(state);
+        var error = RoundCountError(rounds);
         return error is null
-            ? new GameResult(StartRounds(state, action.Rounds, now))
+            ? new GameResult(StartRounds(state, now))
             : new GameResult(state, error);
     }
 
@@ -194,13 +214,14 @@ public sealed class GameEngine
             return new GameResult(state, "Choose a start time in the future.");
         }
 
-        var error = RoundCountError(action.Rounds);
+        var rounds = GetLobbyRounds(state);
+        var error = RoundCountError(rounds);
         if (error is not null)
         {
             return new GameResult(state, error);
         }
 
-        var schedule = new ScheduledStart(startsAtUtc, action.Rounds);
+        var schedule = new ScheduledStart(startsAtUtc);
         var updated = state with { ScheduledStart = schedule, ScheduledStartMissed = false };
         return new GameResult(updated);
     }
@@ -215,14 +236,19 @@ public sealed class GameEngine
         return new GameResult(state.ScheduledStart is null ? state : state with { ScheduledStart = null });
     }
 
+    private int AvailableRounds => Math.Min(MaximumRounds, questions.Length);
+
+    private int GetLobbyRounds(GameState state) => state.LobbyRounds ?? AvailableRounds;
+
     private string? RoundCountError(int rounds)
     {
-        var maximum = Math.Min(MaximumRounds, questions.Length);
+        var maximum = AvailableRounds;
         return rounds < 1 || rounds > maximum ? $"Choose between 1 and {maximum} rounds." : null;
     }
 
-    private GameState StartRounds(GameState state, int rounds, DateTime now)
+    private GameState StartRounds(GameState state, DateTime now)
     {
+        var rounds = GetLobbyRounds(state);
         var shuffled = questions.ToArray();
         random.Shuffle(shuffled);
         var selected = shuffled.Take(rounds);
@@ -334,7 +360,7 @@ public sealed class GameEngine
         }
 
         return PlayersNeededToStart(state) == 0
-            ? StartRounds(state, schedule.Rounds, now)
+            ? StartRounds(state, now)
             : state with { ScheduledStart = null, ScheduledStartMissed = true };
     }
 
