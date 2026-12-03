@@ -7,7 +7,14 @@ public sealed record GameView(GamePhase Phase, DateTime ServerUtc, DateTime? Dea
     int RoundNumber, int TotalRounds, int PlayersNeededToStart, Guid? You, Guid? Host, string? Category, string? Prompt,
     ImmutableArray<PlayerView> Players, ImmutableArray<AnswerView> Answers,
     ImmutableArray<ChoiceView> Choices, Guid? CorrectAnswerId, string? Explanation,
-    bool Submitted, bool Voted);
+    bool Submitted, bool Voted)
+{
+    /// <summary>Gets the start scheduled by the host, if any.</summary>
+    public ScheduledStart? ScheduledStart { get; init; }
+
+    /// <summary>Indicates that a scheduled start expired without enough connected players.</summary>
+    public bool ScheduledStartMissed { get; init; }
+}
 
 /// <summary>Public status and score for a lobby or leaderboard seat.</summary>
 public sealed record PlayerView(Guid Id, string Name, bool Online, bool Ready, int Score,

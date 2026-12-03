@@ -26,6 +26,13 @@ public sealed class GameEngine
     public GameResult Apply(GameState state, GameAction action)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (state.Phase == GamePhase.Lobby && action is SetPresence { Online: false } leaving)
+        {
+            // A disconnect observed before the start is processed must not count toward the minimum.
+            var lobby = ChangePresence(state, leaving).State;
+            return new GameResult(Advance(lobby, now));
+        }
+
         var current = Advance(state, now);
         return action switch
         {
@@ -33,6 +40,8 @@ public sealed class GameEngine
             SetPresence presence => ChangePresence(current, presence),
             SetReady ready => ChangeReadiness(current, ready),
             Start start => StartGame(current, start, now),
+            ScheduleStart schedule => ScheduleGame(current, schedule, now),
+            CancelScheduledStart cancel => CancelSchedule(current, cancel),
             SubmitBluff bluff => RecordBluff(current, bluff, now),
             CastVote vote => RecordVote(current, vote),
             Tick => new GameResult(current),
@@ -76,7 +85,11 @@ public sealed class GameEngine
         var playersNeeded = PlayersNeededToStart(state);
         return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, state.Questions.Length, playersNeeded,
             player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, [.. seats], answers,
-            choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted);
+            choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted)
+        {
+            ScheduledStart = state.ScheduledStart,
+            ScheduledStartMissed = state.ScheduledStartMissed
+        };
     }
 
     private static GameResult JoinLobby(GameState state, Join action)
@@ -162,16 +175,59 @@ public sealed class GameEngine
             return new GameResult(state, "At least three connected players are needed.");
         }
 
-        if (action.Rounds < 1 || action.Rounds > Math.Min(MaximumRounds, questions.Length))
+        var error = RoundCountError(action.Rounds);
+        return error is null
+            ? new GameResult(StartRounds(state, action.Rounds, now))
+            : new GameResult(state, error);
+    }
+
+    private GameResult ScheduleGame(GameState state, ScheduleStart action, DateTime now)
+    {
+        if (state.Phase != GamePhase.Lobby || !IsHost(state, action.Session))
         {
-            return new GameResult(state, $"Choose between 1 and {Math.Min(MaximumRounds, questions.Length)} rounds.");
+            return new GameResult(state, "Only the lobby host can schedule the game.");
         }
 
+        var startsAtUtc = action.StartsAt.UtcDateTime;
+        if (startsAtUtc <= now)
+        {
+            return new GameResult(state, "Choose a start time in the future.");
+        }
+
+        var error = RoundCountError(action.Rounds);
+        if (error is not null)
+        {
+            return new GameResult(state, error);
+        }
+
+        var schedule = new ScheduledStart(startsAtUtc, action.Rounds);
+        var updated = state with { ScheduledStart = schedule, ScheduledStartMissed = false };
+        return new GameResult(updated);
+    }
+
+    private static GameResult CancelSchedule(GameState state, CancelScheduledStart action)
+    {
+        if (state.Phase != GamePhase.Lobby || !IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the lobby host can cancel the scheduled start.");
+        }
+
+        return new GameResult(state.ScheduledStart is null ? state : state with { ScheduledStart = null });
+    }
+
+    private string? RoundCountError(int rounds)
+    {
+        var maximum = Math.Min(MaximumRounds, questions.Length);
+        return rounds < 1 || rounds > maximum ? $"Choose between 1 and {maximum} rounds." : null;
+    }
+
+    private GameState StartRounds(GameState state, int rounds, DateTime now)
+    {
         var shuffled = questions.ToArray();
         random.Shuffle(shuffled);
-        var selected = shuffled.Take(action.Rounds);
-        var started = BeginRound(state with { Questions = [.. selected] }, now);
-        return new GameResult(started);
+        var selected = shuffled.Take(rounds);
+        var starting = state with { Questions = [.. selected], ScheduledStart = null, ScheduledStartMissed = false };
+        return BeginRound(starting, now);
     }
 
     private GameResult RecordBluff(GameState state, SubmitBluff action, DateTime now)
@@ -247,6 +303,11 @@ public sealed class GameEngine
 
     private GameState Advance(GameState state, DateTime now)
     {
+        if (state.Phase == GamePhase.Lobby)
+        {
+            return AdvanceLobby(state, now);
+        }
+
         if (state.DeadlineUtc is not DateTime deadline || now < deadline)
         {
             return state;
@@ -263,6 +324,18 @@ public sealed class GameEngine
             GamePhase.Intermission => BeginRound(state, now),
             _ => state
         };
+    }
+
+    private GameState AdvanceLobby(GameState state, DateTime now)
+    {
+        if (state.ScheduledStart is not { } schedule || now < schedule.StartsAtUtc)
+        {
+            return state;
+        }
+
+        return PlayersNeededToStart(state) == 0
+            ? StartRounds(state, schedule.Rounds, now)
+            : state with { ScheduledStart = null, ScheduledStartMissed = true };
     }
 
     private static GameState BeginRound(GameState state, DateTime now)

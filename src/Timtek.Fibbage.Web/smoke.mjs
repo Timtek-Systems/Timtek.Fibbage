@@ -111,6 +111,45 @@ test("Copy for Teams copies the full invite in rich HTML and plain text", async 
     });
 });
 
+test("the browser counts down to the server's scheduled start", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const elements = new Map();
+    const byId = id => {
+        if (!elements.has(id)) elements.set(id, { dataset: {}, addEventListener() {}, replaceChildren() {} });
+        return elements.get(id);
+    };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() {
+            return { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
+        }
+    }
+    let elapsed = 5000;
+    const { render, renderTimer } = runInNewContext(`${script}\n({ render, renderTimer })`, {
+        document: { getElementById: byId, createElement: () => ({}) },
+        signalR: { HubConnectionBuilder },
+        performance: { now: () => elapsed },
+        setInterval() {}
+    });
+    const lobby = {
+        phase: "Lobby", players: [{ id: "guest", name: "Grace" }], you: "guest", host: "host", playersNeededToStart: 1,
+        serverUtc: "2026-12-03T11:57:30Z", roundNumber: 0, totalRounds: 0, answers: [], choices: []
+    };
+    render({ ...lobby, scheduledStart: { startsAtUtc: "2026-12-03T12:00:00Z", rounds: 5 } });
+    assert.equal(byId("scheduled-start").hidden, false);
+    assert.equal(byId("lobby-timer").textContent, "2m 30s");
+    assert.equal(byId("schedule-form").hidden, true);
+
+    elapsed += 200_000;
+    renderTimer();
+    assert.equal(byId("lobby-timer").textContent, "0s");
+
+    render({ ...lobby, scheduledStartMissed: true });
+    assert.equal(byId("scheduled-start").hidden, true);
+    assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
+});
+
 test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {
     const dll = join("bin", "Debug", "net11.0", "Timtek.Fibbage.Web.dll");
     const app = spawn("dotnet", [dll, "--urls", "http://127.0.0.1:0"]);
@@ -150,7 +189,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         return { client, cookie };
     }
 
-    async function waitForPhase(browser, phase) {
+    async function waitForState(browser, matches, description) {
         const { client } = browser;
         let update;
         let rejectUpdate;
@@ -159,14 +198,14 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
             update = async () => {
                 try {
                     const state = await client.invoke("GetState");
-                    if (state.phase === phase) resolve(state);
+                    if (matches(state)) resolve(state);
                 } catch (error) {
                     reject(error);
                 }
             };
         });
         client.on("StateChanged", update);
-        const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${phase}`)), 35_000);
+        const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${description}`)), 35_000);
         try {
             void update();
             return await reached;
@@ -175,6 +214,8 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
             client.off("StateChanged", update);
         }
     }
+
+    const waitForPhase = (browser, phase) => waitForState(browser, state => state.phase === phase, phase);
 
     const browsers = [];
     try {
@@ -186,13 +227,22 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const logo = await fetch(`${url}/timtek-logo.png`);
         assert.equal(logo.headers.get("content-type"), "image/png");
 
-        for (const name of ["Ada", "Grace", "Katherine"]) {
+        for (const name of ["Ada", "Grace"]) {
             const browser = await openBrowser();
             browsers.push(browser);
             assert.equal(await browser.client.invoke("Join", name), null);
         }
 
-        const [host, guest, third] = browsers;
+        const [host, guest] = browsers;
+        const missedStart = new Date(Date.now() + 1500).toISOString();
+        assert.equal(await host.client.invoke("ScheduleStart", missedStart, 1), null);
+        const missed = await waitForState(guest, state => state.scheduledStartMissed, "a missed start");
+        assert.equal(missed.phase, "Lobby");
+        assert.equal(missed.scheduledStart, null);
+
+        const third = await openBrowser();
+        browsers.push(third);
+        assert.equal(await third.client.invoke("Join", "Katherine"), null);
         const lobby = await host.client.invoke("GetState");
         assert.equal(lobby.players.length, 3);
         assert.equal(lobby.you, lobby.host);
@@ -232,6 +282,16 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         ]);
         assert.equal(await host.client.invoke("Reset"), null);
         assert.equal((await host.client.invoke("GetState")).phase, "Lobby");
+
+        const nextStart = new Date(Date.now() + 2500).toISOString();
+        assert.equal(await host.client.invoke("ScheduleStart", nextStart, 5), null);
+        const scheduled = await guest.client.invoke("GetState");
+        assert.equal(scheduled.phase, "Lobby");
+        assert.equal(Date.parse(scheduled.scheduledStart.startsAtUtc), Date.parse(nextStart));
+        assert.equal(scheduled.scheduledStart.rounds, 5);
+        const started = await waitForPhase(guest, "Question");
+        assert.equal(started.totalRounds, 5);
+        assert.equal(started.scheduledStart, null);
     } finally {
         await Promise.all(browsers.map(({ client }) => client.stop()));
     }

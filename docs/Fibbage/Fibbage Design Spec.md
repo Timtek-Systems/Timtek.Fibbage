@@ -74,6 +74,12 @@ Lobby displays:
 - Connected players
 - Ready status
 - Current host
+- Scheduled start time and countdown, when set
+
+The host can start manually with at least three connected players, or schedule a
+future start with a selected round count. The host can change or cancel the
+schedule. At the scheduled time, the game starts if at least three players are
+connected; otherwise, the schedule expires and the lobby stays open.
 
 ---
 

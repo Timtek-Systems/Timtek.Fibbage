@@ -1,0 +1,236 @@
+using Machine.Specifications;
+using Timtek.Fibbage.Game;
+
+namespace Timtek.Fibbage.Specs;
+
+internal sealed class ScheduledStartContext
+{
+    public GameEngine Engine { get; init; }
+    public GameState State { get; set; }
+    public GameAction Action { get; set; }
+    public Guid Session { get; init; }
+    public ScheduledStart ExpectedSchedule { get; init; }
+    public DateTime? ExpectedPreviewDeadline { get; init; }
+    public GameResult Result { get; set; }
+    public GameView View { get; set; }
+}
+
+internal sealed class ScheduledStartContextBuilder
+{
+    private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly Player Host = new(Guid.NewGuid(), Guid.NewGuid(), "Ada");
+    private static readonly Player Guest = new(Guid.NewGuid(), Guid.NewGuid(), "Grace");
+    private static readonly Player Third = new(Guid.NewGuid(), Guid.NewGuid(), "Katherine");
+    private readonly ScheduledStartContext context = new()
+    {
+        Engine = new GameEngine(new FixedClock(), new Random(12),
+        [
+            new Question("Science", "Which planet has the shortest day?", "Jupiter", "It rotates in about ten hours."),
+            new Question("Science", "Which planet is closest to the Sun?", "Mercury", "It has the smallest orbit.")
+        ]),
+        State = new GameState { Players = [Host, Guest, Third], HostId = Host.Id },
+        Session = Guest.Session,
+        ExpectedSchedule = new ScheduledStart(Now.AddMinutes(5), 2),
+        ExpectedPreviewDeadline = Now.AddSeconds(5)
+    };
+
+    private ScheduledStartContextBuilder WithScheduleStartingAt(DateTime startsAtUtc)
+    {
+        context.State = context.State with { ScheduledStart = new ScheduledStart(startsAtUtc, 2) };
+        context.Action = new Tick();
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithScheduleDueNow() => WithScheduleStartingAt(Now);
+
+    internal ScheduledStartContextBuilder WithFutureSchedule() =>
+        WithScheduleStartingAt(context.ExpectedSchedule.StartsAtUtc);
+
+    internal ScheduledStartContextBuilder WithEarlierSchedule() => WithScheduleStartingAt(Now.AddMinutes(2));
+
+    internal ScheduledStartContextBuilder WithThirdPlayerAway()
+    {
+        context.State = context.State with { Players = [Host, Guest, Third with { Online = false }] };
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithThirdPlayerLeavingNow()
+    {
+        context.Action = new SetPresence(Third.Session, false);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithManualStart()
+    {
+        context.Action = new Start(Host.Session, 1);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithHostScheduling()
+    {
+        var startsAt = new DateTimeOffset(context.ExpectedSchedule.StartsAtUtc);
+        var hostLocalTime = startsAt.ToOffset(TimeSpan.FromHours(2));
+        context.Action = new ScheduleStart(Host.Session, hostLocalTime, context.ExpectedSchedule.Rounds);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithGuestScheduling()
+    {
+        context.Action = new ScheduleStart(Guest.Session, context.ExpectedSchedule.StartsAtUtc, context.ExpectedSchedule.Rounds);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithHostSchedulingNow()
+    {
+        context.Action = new ScheduleStart(Host.Session, Now, context.ExpectedSchedule.Rounds);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithHostSchedulingTooManyRounds()
+    {
+        context.Action = new ScheduleStart(Host.Session, context.ExpectedSchedule.StartsAtUtc, 3);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithHostCancelling()
+    {
+        context.Action = new CancelScheduledStart(Host.Session);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithGuestCancelling()
+    {
+        context.Action = new CancelScheduledStart(Guest.Session);
+        return this;
+    }
+
+    internal ScheduledStartContext Build() => context;
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}
+
+internal abstract class with_scheduled_start_context
+{
+    protected static ScheduledStartContext Context;
+    protected static ScheduledStartContextBuilder ContextBuilder;
+
+    Establish context = () => ContextBuilder = new ScheduledStartContextBuilder();
+
+    Cleanup after = () =>
+    {
+        Context = null;
+        ContextBuilder = null;
+    };
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_replaces_a_scheduled_start_with_only_two_connected_players : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithEarlierSchedule().WithThirdPlayerAway().WithHostScheduling().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It updates_the_schedule_without_starting_the_game = () =>
+        (Context.Result.State.ScheduledStart == Context.ExpectedSchedule, Context.Result.State.Phase, Context.Result.Error is null)
+        .ShouldEqual((true, GamePhase.Lobby, true));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_a_guest_attempts_to_schedule_the_game : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithGuestScheduling().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It rejects_the_schedule = () => Context.Result.Error.ShouldNotBeNull();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_schedules_a_start_that_is_not_in_the_future : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithHostSchedulingNow().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It rejects_the_schedule = () => Context.Result.Error.ShouldNotBeNull();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_schedules_more_rounds_than_the_bank_contains : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithHostSchedulingTooManyRounds().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It rejects_the_schedule = () => Context.Result.Error.ShouldNotBeNull();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_scheduled_start_is_due_with_three_connected_players : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It starts_the_scheduled_rounds_with_a_full_question_preview = () =>
+        (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.DeadlineUtc, Context.Result.State.ScheduledStart)
+        .ShouldEqual((GamePhase.Question, Context.ExpectedSchedule.Rounds, Context.ExpectedPreviewDeadline, null));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_scheduled_start_is_due_with_only_two_connected_players : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithThirdPlayerAway().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It expires_the_schedule_without_starting_the_game = () =>
+        (Context.Result.State.ScheduledStart, Context.Result.State.Phase, Context.Result.State.ScheduledStartMissed)
+        .ShouldEqual((null, GamePhase.Lobby, true));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_third_player_disconnects_as_the_scheduled_start_becomes_due : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithThirdPlayerLeavingNow().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It does_not_count_the_departing_player = () =>
+        (Context.Result.State.Players.Count(player => player.Online), Context.Result.State.Phase, Context.Result.State.ScheduledStartMissed)
+        .ShouldEqual((2, GamePhase.Lobby, true));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_manually_starts_before_the_scheduled_time : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithManualStart().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It starts_with_the_manual_round_count_and_clears_the_schedule = () =>
+        (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.ScheduledStart)
+        .ShouldEqual((GamePhase.Question, 1, null));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_cancels_the_scheduled_start : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithHostCancelling().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It clears_the_schedule = () => Context.Result.State.ScheduledStart.ShouldBeNull();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_a_guest_attempts_to_cancel_the_scheduled_start : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithGuestCancelling().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It rejects_the_cancellation = () => Context.Result.Error.ShouldNotBeNull();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_a_guest_views_the_lobby_with_a_scheduled_start : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithFutureSchedule().Build();
+    Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
+    It shows_the_schedule = () => Context.View.ScheduledStart.ShouldEqual(Context.ExpectedSchedule);
+}

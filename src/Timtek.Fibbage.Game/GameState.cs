@@ -22,11 +22,16 @@ public sealed record Vote(Guid PlayerId, Guid AnswerId);
 public sealed record Round(Question Question, ImmutableArray<Answer> Answers, ImmutableArray<Vote> Votes,
     ImmutableDictionary<Guid, int> Points);
 
+/// <summary>The scheduled start time and round count for the lobby.</summary>
+public sealed record ScheduledStart(DateTime StartsAtUtc, int Rounds);
+
 /// <summary>Private, immutable state for a single room.</summary>
 public sealed record GameState
 {
     public GamePhase Phase { get; init; }
     public DateTime? DeadlineUtc { get; init; }
+    public ScheduledStart? ScheduledStart { get; init; }
+    public bool ScheduledStartMissed { get; init; }
     public ImmutableArray<Player> Players { get; init; } = [];
     public Guid? HostId { get; init; }
     public int RoundNumber { get; init; }

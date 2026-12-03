@@ -40,8 +40,22 @@ function connectionStatus(message) {
 }
 
 function renderTimer() {
-    const seconds = timerEndsAt === null ? "" : Math.max(0, Math.ceil((timerEndsAt - performance.now()) / 1000));
-    text("timer", seconds === "" ? "" : `${seconds}s`);
+    const seconds = timerEndsAt === null ? null : Math.max(0, Math.ceil((timerEndsAt - performance.now()) / 1000));
+    if (state?.phase === "Lobby") {
+        text("lobby-timer", seconds === null ? "" : formatCountdown(seconds));
+    } else {
+        text("timer", seconds === null ? "" : `${seconds}s`);
+    }
+}
+
+function formatCountdown(seconds) {
+    if (seconds < 60) return `${seconds}s`;
+    const remaining = String(seconds % 60).padStart(2, "0");
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ${remaining}s`;
+    const hours = Math.floor(minutes / 60);
+    const minutesPart = String(minutes % 60).padStart(2, "0");
+    return `${hours}h ${minutesPart}m ${remaining}s`;
 }
 
 function item(content) {
@@ -103,6 +117,27 @@ function renderStandings(view, finished) {
     byId("players").replaceChildren(...entries);
 }
 
+function renderLobby(view, me, host) {
+    const schedule = view.scheduledStart;
+    const needed = view.playersNeededToStart;
+    const lobbyMessage = needed
+        ? `Waiting for ${needed} more ${needed === 1 ? "player" : "players"}.`
+        : schedule ? "Ready for the scheduled start."
+        : host ? "Start when your group is ready." : "Waiting for the host to start.";
+    const missed = view.scheduledStartMissed ? "The game didn't start because fewer than three connected players were present. " : "";
+    text("lobby-message", missed + lobbyMessage);
+    text("ready", me?.ready ? "Mark not ready" : "Mark ready");
+    byId("start").disabled = needed > 0;
+    show("scheduled-start", Boolean(schedule));
+    show("cancel-start", Boolean(schedule));
+    if (schedule) {
+        const startsAt = new Date(schedule.startsAtUtc);
+        const localTime = startsAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        const rounds = schedule.rounds === 1 ? "1 round" : `${schedule.rounds} rounds`;
+        text("scheduled-start-details", `Scheduled for ${localTime} (${rounds})`);
+    }
+}
+
 function render(view) {
     state = view;
     const inLobby = view.phase === "Lobby";
@@ -114,17 +149,13 @@ function render(view) {
     show("round", Boolean(me) && !inLobby && !finished);
     show("standings", view.players.length > 0);
     show("start-form", Boolean(host) && inLobby);
+    show("schedule-form", Boolean(host) && inLobby);
     show("reset", Boolean(host) && finished);
 
     if (!me && !inLobby) connectionStatus("A game is in progress. You can join when the lobby reopens.");
     else connectionStatus("");
 
-    const needed = view.playersNeededToStart;
-    text("lobby-message", needed
-        ? `Waiting for ${needed} more ${needed === 1 ? "player" : "players"}.`
-        : host ? "Start when your group is ready." : "Waiting for the host to start.");
-    text("ready", me?.ready ? "Mark not ready" : "Mark ready");
-    byId("start").disabled = needed > 0;
+    if (inLobby) renderLobby(view, me, host);
 
     if (roundNumber !== view.roundNumber) {
         roundNumber = view.roundNumber;
@@ -139,8 +170,9 @@ function render(view) {
     }
     text("category", view.category ?? "");
     text("prompt", view.prompt ?? "");
-    timerEndsAt = view.deadlineUtc
-        ? performance.now() + Date.parse(view.deadlineUtc) - Date.parse(view.serverUtc)
+    const deadline = inLobby ? view.scheduledStart?.startsAtUtc : view.deadlineUtc;
+    timerEndsAt = deadline
+        ? performance.now() + Date.parse(deadline) - Date.parse(view.serverUtc)
         : null;
     renderTimer();
 
@@ -215,6 +247,18 @@ function handleForm(id, action) {
         event.preventDefault();
         void action();
     });
+}
+
+function scheduleStart() {
+    const startsAt = new Date(byId("start-time").value);
+    if (Number.isNaN(startsAt.getTime())) {
+        showError("Choose a valid date and time.");
+        return;
+    }
+
+    const startsAtUtc = startsAt.toISOString();
+    const rounds = Number(byId("round-count").value);
+    return submit("ScheduleStart", startsAtUtc, rounds);
 }
 
 async function copyInvite() {
@@ -317,6 +361,8 @@ function copyInviteAsHtml(html, plainText) {
 
 handleForm("join-form", () => submit("Join", byId("name").value));
 handleForm("start-form", () => submit("Start", Number(byId("round-count").value)));
+handleForm("schedule-form", scheduleStart);
+byId("cancel-start").addEventListener("click", () => submit("CancelScheduledStart"));
 handleForm("bluff-form", () => submit("SubmitBluff", state.roundNumber, byId("bluff").value));
 if (byId("invite-form")) handleForm("invite-form", copyInvite);
 byId("invite-qr")?.addEventListener("click", copyInviteQr);

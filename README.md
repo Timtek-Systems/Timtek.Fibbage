@@ -14,23 +14,33 @@ The build downloads and verifies the pinned SignalR browser client when needed. 
 checkout needs internet access to restore dependencies, but building and running the game
 do not require Node.js or npm.
 
-Open `http://localhost:5080` and join the lobby. Players on the same network can
-scan the lobby QR code with their phone camera. Use **Copy for Teams** to paste a
-ready-to-send invite with the link and QR code. You can also use **Copy join link**
-or **Copy QR code** separately. If your messaging app drops the image, paste the QR
-code separately using the browser's **Copy image** command, or use **Copy QR code**
-from the lobby on `localhost` to copy the image directly.
+Open `http://localhost:5080` on the host computer and join the lobby. Use
+**Copy join link** to share the address with other players. Phones that can reach the host can
+also scan the lobby QR code with their camera. Use **Copy for Teams** to paste an
+invite with both the link and QR code. If your messaging app drops the image, use
+the browser's **Copy image** command or **Copy QR code** from the lobby on `localhost`
+to paste it separately.
+
+**Separate phone Wi-Fi:** If company policy isolates phones from the office LAN,
+they cannot join a game hosted on the office LAN. The QR code opens the same
+address as the copied link; it does not make the host reachable. For office play,
+open the copied link in a browser on a computer connected to the office LAN.
 
 The game listens for LAN connections by default. Run it only on a trusted
-network; if another device can't open the link, check whether the network or
-firewall blocks inbound TCP port `5080`. For local-only play, add
-`-- --urls http://localhost:5080` to the launch command. The game does not need
-internet access after dependencies are installed.
+network. If a device on the host's network can't open the link, check whether
+the network or firewall blocks inbound TCP port `5080`. For play on the host
+computer only, add `-- --urls http://localhost:5080` to the launch command.
+The game does not need internet access after dependencies are installed.
 
-The first player to join is host. Once at least three players are connected, the
-host picks a round count and starts the game. Use separate browser profiles to try
-multiple seats locally; tabs in the same profile share a seat. Keep using the same
-address and browser profile to reconnect. Restarting the process ends the game.
+The first player to join is host. The host picks a round count and can start manually
+once three players are connected, or choose a future date and time with **Schedule start**.
+The lobby shows a countdown. If fewer than three players are connected when it ends,
+the lobby stays open and the host can reschedule or start manually when enough players
+join. The host can replace or cancel a scheduled start, or start early.
+
+Use separate browser profiles to try multiple seats locally; tabs in the same profile
+share a seat. Keep using the same address and browser profile to reconnect. Restarting
+the process clears the schedule and ends any game in progress.
 
 ## Build and verify
 
@@ -76,3 +86,5 @@ depending on the exchange rate.
 | 2026-12-03 | Made voting answers display in consistent casing. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added a scannable, copyable lobby invite QR code. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added a copyable Teams invite with the join link and QR code. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Documented why isolated phone Wi-Fi cannot reach an office-LAN game and how to join from an office computer. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added host-controlled scheduled starts and a lobby countdown. | Pending | 131.99 | Pending | $1.32 |

@@ -51,6 +51,9 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
 #invite-qr { display: grid; justify-items: center; gap: .35rem; max-width: 100%; margin: .5rem 0 .75rem; }
 #invite-qr-image { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
 #invite-teams { display: block; margin-bottom: .75rem; }
+#scheduled-start { background: #eaf2fe; border-radius: .5rem; padding: .5rem .75rem; }
+#lobby-timer { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#cancel-start { grid-column: 1 / -1; justify-self: start; }
 
 .round-header {
     display: flex;

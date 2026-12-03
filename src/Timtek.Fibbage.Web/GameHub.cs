@@ -75,6 +75,20 @@ internal sealed class GameHub : Hub<IGameClient>
         return room.ApplyAsync(action);
     }
 
+    /// <summary>Requests a future start and captures the selected round count.</summary>
+    public Task<string?> ScheduleStart(DateTimeOffset startsAt, int rounds)
+    {
+        var action = new ScheduleStart(Session, startsAt, rounds);
+        return room.ApplyAsync(action);
+    }
+
+    /// <summary>Requests that the host cancel the pending start.</summary>
+    public Task<string?> CancelScheduledStart()
+    {
+        var action = new CancelScheduledStart(Session);
+        return room.ApplyAsync(action);
+    }
+
     /// <summary>Sends a bluff tagged with the displayed round number.</summary>
     public Task<string?> SubmitBluff(int round, string? text)
     {
