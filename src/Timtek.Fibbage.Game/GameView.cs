@@ -14,7 +14,13 @@ public sealed record GameView(GamePhase Phase, DateTime ServerUtc, DateTime? Dea
 
     /// <summary>Indicates that a scheduled start expired without enough connected players.</summary>
     public bool ScheduledStartMissed { get; init; }
+
+    /// <summary>Available packs and their enabled states in the lobby, without question contents.</summary>
+    public ImmutableArray<QuestionPackView> QuestionPacks { get; init; } = [];
 }
+
+/// <summary>Public status of a question pack.</summary>
+public sealed record QuestionPackView(string Id, string Name, bool Enabled);
 
 /// <summary>Public status and score for a lobby or leaderboard seat.</summary>
 public sealed record PlayerView(Guid Id, string Name, bool Online, bool Ready, int Score,

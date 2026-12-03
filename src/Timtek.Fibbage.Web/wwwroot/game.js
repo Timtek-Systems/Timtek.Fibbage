@@ -19,6 +19,7 @@ let refreshTask;
 let actionPending = false;
 let savingRounds = false;
 let requestedRounds;
+const packInputs = new Map();
 let timerEndsAt = null;
 let answerSignature;
 let roundNumber;
@@ -121,8 +122,29 @@ function renderStandings(view, finished) {
 
 function updateLobbyControls() {
     byId("round-count").disabled = actionPending && !savingRounds;
+    byId("question-packs").disabled = actionPending || savingRounds;
     byId("start").disabled = actionPending || savingRounds || state?.playersNeededToStart > 0;
     byId("schedule-start").disabled = actionPending || savingRounds;
+}
+
+function renderPackOptions(packs) {
+    for (const pack of packs) {
+        let input = packInputs.get(pack.id);
+        if (!input) {
+            input = document.createElement("input");
+            input.type = "checkbox";
+            input.addEventListener("change", async () => {
+                await submit("SetPackEnabled", pack.id, input.checked);
+                const current = state.questionPacks.find(option => option.id === pack.id);
+                if (current) input.checked = current.enabled;
+            });
+            const label = document.createElement("label");
+            label.append(input, pack.name);
+            byId("pack-options").append(label);
+            packInputs.set(pack.id, input);
+        }
+        input.checked = pack.enabled;
+    }
 }
 
 function renderLobby(view, me, host) {
@@ -137,6 +159,9 @@ function renderLobby(view, me, host) {
     text("ready", me?.ready ? "Mark not ready" : "Mark ready");
     const roundLabel = view.totalRounds === 1 ? "1 round" : `${view.totalRounds} rounds`;
     text("lobby-round-count", `Planned game: ${roundLabel}`);
+    const enabledPacks = view.questionPacks.filter(pack => pack.enabled).map(pack => pack.name);
+    text("lobby-pack-summary", `Enabled packs: ${enabledPacks.join(", ")}`);
+    if (host) renderPackOptions(view.questionPacks);
     if (!savingRounds) byId("round-count").value = String(view.totalRounds);
     updateLobbyControls();
     show("scheduled-start", Boolean(schedule));
@@ -158,6 +183,7 @@ function render(view) {
     show("lobby", Boolean(me) && inLobby);
     show("round", Boolean(me) && !inLobby && !finished);
     show("standings", view.players.length > 0);
+    show("question-packs", Boolean(host) && inLobby);
     show("start-form", Boolean(host) && inLobby);
     show("schedule-form", Boolean(host) && inLobby);
     show("reset", Boolean(host) && finished);

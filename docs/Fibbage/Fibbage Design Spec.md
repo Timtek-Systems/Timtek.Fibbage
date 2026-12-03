@@ -382,8 +382,10 @@ cookie.
 
 # Data Model
 
-- The question bank stores category, prompt, correct answer, and explanation. The
-  server chooses a shuffled set of distinct questions at the start of each game.
+- Each question pack stores category, prompt, correct answer, and explanation for
+  each question. The host can enable or disable packs in the lobby, keeping at least
+  one enabled. For both manual and scheduled starts, the server shuffles the combined
+  pool of enabled packs and chooses a set of distinct questions.
 - A player seat has a public ID and display name, a private browser credential,
   connection and readiness status, and cumulative scoring statistics.
 - A round holds the question, answers, votes, and awarded points. Each voting
