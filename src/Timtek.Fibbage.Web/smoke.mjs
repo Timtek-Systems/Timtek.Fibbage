@@ -11,7 +11,7 @@ const url = "http://192.168.10.25:5080/";
 const src = "data:image/png;base64,iVBORw0KGgo=";
 const imageHtml = `<img src="${src}" alt="Join the game">`;
 
-async function clickInviteControl(buttonId, clipboard) {
+async function clickInviteControl(buttonId, clipboard, { includeQrCode = true } = {}) {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const listeners = new Map();
     const elements = new Map();
@@ -27,7 +27,7 @@ async function clickInviteControl(buttonId, clipboard) {
     byId("invite-url").value = url;
     Object.assign(byId("invite-qr-image"), { src, outerHTML: imageHtml });
     const document = {
-        getElementById: byId,
+        getElementById: id => !includeQrCode && (id === "invite-qr" || id === "invite-qr-image") ? null : byId(id),
         createElement(tag) {
             assert.equal(tag, "a");
             return { get outerHTML() { return `<a href="${this.href}">${this.textContent}</a>`; } };
@@ -109,6 +109,17 @@ test("Copy for Teams copies the full invite in rich HTML and plain text", async 
         const { formats } = await clickInviteControl("invite-teams", undefined);
         assertInvite(formats);
     });
+});
+
+test("Copy for Teams copies a link-only invite when the lobby QR code is hidden", async () => {
+    let result;
+    await assert.doesNotReject(async () => {
+        result = await clickInviteControl("invite-teams", undefined, { includeQrCode: false });
+    });
+    const introduction = "Play Fibbage - the network bluffing game. Works in any web browser.";
+    assert.equal(result.formats.get("text/html"), `<div>${introduction}</div><div>Join: <a href="${url}">${url}</a></div>`);
+    assert.equal(result.formats.get("text/plain"), `${introduction}\nJoin: ${url}`);
+    assert.equal(result.status, "Teams invite copied.");
 });
 
 test("the browser displays planned rounds and packs and counts down to the scheduled start", async () => {

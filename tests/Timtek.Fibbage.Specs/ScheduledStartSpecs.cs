@@ -10,6 +10,7 @@ internal sealed class ScheduledStartContext
     public GameAction Action { get; set; }
     public Guid Session { get; init; }
     public ScheduledStart ExpectedSchedule { get; init; }
+    public int ExpectedRounds { get; set; }
     public DateTime? ExpectedPreviewDeadline { get; init; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
@@ -96,6 +97,7 @@ internal sealed class ScheduledStartContextBuilder
     internal ScheduledStartContextBuilder WithHostChangingRounds(int rounds)
     {
         context.Action = new SetRounds(Host.Session, rounds);
+        context.ExpectedRounds = rounds;
         return this;
     }
 
@@ -188,9 +190,9 @@ internal class when_the_host_changes_rounds_for_a_scheduled_game : with_schedule
         Context.Result = Context.Engine.Apply(Context.State, Context.Action);
         Context.View = Context.Engine.View(Context.Result.State, Context.Session);
     };
-    It shows_the_new_round_count_to_the_guest_without_changing_the_start_time = () =>
-        (Context.View.TotalRounds, Context.View.ScheduledStart, Context.View.Phase)
-        .ShouldEqual((1, Context.ExpectedSchedule, GamePhase.Lobby));
+    It shows_the_new_round_count_to_the_guest = () => Context.View.TotalRounds.ShouldEqual(Context.ExpectedRounds);
+    It preserves_the_scheduled_start = () => Context.View.ScheduledStart.ShouldEqual(Context.ExpectedSchedule);
+    It keeps_the_guest_in_the_lobby = () => Context.View.Phase.ShouldEqual(GamePhase.Lobby);
 }
 
 [Subject(typeof(GameEngine))]

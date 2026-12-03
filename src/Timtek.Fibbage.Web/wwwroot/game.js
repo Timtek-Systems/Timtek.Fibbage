@@ -364,17 +364,23 @@ async function copyInviteQr() {
 
 async function copyTeamsInvite() {
     const url = byId("invite-url").value;
-    const qr = byId("invite-qr-image").outerHTML;
+    const qr = byId("invite-qr-image");
     const link = document.createElement("a");
     link.href = url;
     link.textContent = url;
     const introduction = "Play Fibbage - the network bluffing game. Works in any web browser.";
-    const html = `<div>${introduction}</div><div>Desktop: ${link.outerHTML}</div><div>Phone: ${qr}</div>`;
-    const plainText = `${introduction}\nDesktop: ${url}\nPhone: ${url}`;
+    const html = qr
+        ? `<div>${introduction}</div><div>Desktop: ${link.outerHTML}</div><div>Phone: ${qr.outerHTML}</div>`
+        : `<div>${introduction}</div><div>Join: ${link.outerHTML}</div>`;
+    const plainText = qr ? `${introduction}\nDesktop: ${url}\nPhone: ${url}` : `${introduction}\nJoin: ${url}`;
     const copied = await copyFormattedInvite(html, plainText);
-    reportInviteCopy(copied
-        ? "Teams invite copied. If the QR code is missing after pasting, copy it separately."
-        : "Couldn't copy the Teams invite. Copy the join link and QR code separately.");
+    if (copied) {
+        reportInviteCopy(qr ? "Teams invite copied. If the QR code is missing after pasting, copy it separately." : "Teams invite copied.");
+    } else {
+        reportInviteCopy(qr
+            ? "Couldn't copy the Teams invite. Copy the join link and QR code separately."
+            : "Couldn't copy the Teams invite. Use Copy join link instead.");
+    }
 }
 
 async function copyFormattedInvite(html, plainText) {

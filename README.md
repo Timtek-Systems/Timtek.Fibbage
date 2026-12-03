@@ -15,11 +15,14 @@ checkout needs internet access to restore dependencies, but building and running
 do not require Node.js or npm.
 
 Open `http://localhost:5080` on the host computer and join the lobby. Use
-**Copy join link** to share the address with other players. Phones that can reach the host can
-also scan the lobby QR code with their camera. Use **Copy for Teams** to paste an
-invite with both the link and QR code. If your messaging app drops the image, use
-the browser's **Copy image** command or **Copy QR code** from the lobby on `localhost`
-to paste it separately.
+**Copy join link** to share the address with other players, or **Copy for Teams** to
+paste a formatted invitation with the link.
+
+The QR code is off by default. To enable it, set `Invitations:ShowQrCode` to `true`
+in `src\Timtek.Fibbage.Web\appsettings.json` (or in `appsettings.json` beside the
+deployed app). The lobby then shows a scannable QR code and includes it in Teams
+invites. If your messaging app drops the image, use the browser's **Copy image**
+command or **Copy QR code** from the lobby on `localhost` to paste it separately.
 
 **Separate phone Wi-Fi:** If company policy isolates phones from the office LAN,
 they cannot join a game hosted on the office LAN. The QR code opens the same
@@ -100,3 +103,5 @@ depending on the exchange rate.
 | 2026-12-03 | Added host-controlled scheduled starts and a lobby countdown. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Made the planned round count editable and visible to all players until the game starts. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added four themed question packs and host controls to select packs before each game. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Made the lobby and Teams invite QR code opt-in through server configuration. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Split the scheduled-start round-count spec into independent assertions. | Pending | 131.99 | Pending | $1.32 |

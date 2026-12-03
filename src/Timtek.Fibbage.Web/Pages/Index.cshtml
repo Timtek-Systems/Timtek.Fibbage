@@ -41,11 +41,14 @@
                     <input id="invite-url" value="@joinUrl" readonly>
                     <button class="secondary">Copy join link</button>
                 </form>
-                <p id="invite-scan">Scan with your phone camera to join.</p>
-                <button id="invite-qr" type="button" class="secondary" aria-describedby="invite-scan">
-                    <img id="invite-qr-image" src="@Model.JoinQrImageUrl" width="224" height="224" alt="">
-                    Copy QR code
-                </button>
+                @if (Model.JoinQrImageUrl is { } qrImageUrl)
+                {
+                    <p id="invite-scan">Scan with your phone camera to join.</p>
+                    <button id="invite-qr" type="button" class="secondary" aria-describedby="invite-scan">
+                        <img id="invite-qr-image" src="@qrImageUrl" width="224" height="224" alt="">
+                        Copy QR code
+                    </button>
+                }
                 <button id="invite-teams" type="button" class="secondary">Copy for Teams</button>
                 <p id="invite-status" role="status" hidden></p>
             }
