@@ -20,11 +20,12 @@ abstract class QuestionPackContext
         var guest = new Player(Guid.NewGuid(), GuestSession, "Grace");
         var third = new Player(Guid.NewGuid(), Guid.NewGuid(), "Katherine");
         var general = new Question("Science", "The closest planet to the Sun is ___.", "Mercury", "Mercury has the smallest orbit.");
+        var duplicate = DuneQuestion with { Prompt = " The Desert Planet is ___. " };
         Engine = new GameEngine(new FixedClock(), new Random(12),
         [
             new QuestionPack("general", "General Trivia", [general]),
             new QuestionPack("dune", "Dune", [DuneQuestion]),
-            new QuestionPack("star-trek", "Star Trek", [TrekQuestion])
+            new QuestionPack("star-trek", "Star Trek", [TrekQuestion, duplicate])
         ]);
         Lobby = new GameState { Players = [host, guest, third], HostId = host.Id };
     };
@@ -87,7 +88,7 @@ class when_the_host_starts_a_game_with_two_themes_enabled : QuestionPackContext
     Because of = () => Result = Engine.Apply(Lobby, new Start(HostSession));
     It draws_from_both_enabled_packs_without_repeating_a_question = () => Result.State.Questions
         .ToHashSet().SetEquals([DuneQuestion, TrekQuestion]).ShouldBeTrue();
-    It starts_exactly_two_rounds = () => Result.State.Questions.Length.ShouldEqual(2);
+    It counts_overlapping_prompts_once_when_planning_rounds = () => Result.State.Questions.Length.ShouldEqual(2);
 }
 
 [Tags("QuestionPacks")]

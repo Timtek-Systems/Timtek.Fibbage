@@ -275,12 +275,15 @@ public sealed class GameEngine
 
     private ImmutableHashSet<string> GetEnabledPackIds(GameState state) => state.EnabledPackIds ?? defaultPackIds;
 
-    private int AvailableRounds(GameState state)
+    private IEnumerable<Question> GetEnabledQuestions(GameState state)
     {
         var enabledPackIds = GetEnabledPackIds(state);
-        var questionCount = packs.Where(pack => enabledPackIds.Contains(pack.Id)).Sum(pack => pack.Questions.Length);
-        return Math.Min(MaximumRounds, questionCount);
+        return packs.Where(pack => enabledPackIds.Contains(pack.Id))
+            .SelectMany(pack => pack.Questions)
+            .DistinctBy(question => question.Prompt.Trim(), StringComparer.OrdinalIgnoreCase);
     }
+
+    private int AvailableRounds(GameState state) => GetEnabledQuestions(state).Take(MaximumRounds).Count();
 
     private int GetLobbyRounds(GameState state)
     {
@@ -297,9 +300,7 @@ public sealed class GameEngine
     private GameState StartRounds(GameState state, DateTime now)
     {
         var rounds = GetLobbyRounds(state);
-        var enabledPackIds = GetEnabledPackIds(state);
-        var shuffled = packs.Where(pack => enabledPackIds.Contains(pack.Id))
-            .SelectMany(pack => pack.Questions).ToArray();
+        var shuffled = GetEnabledQuestions(state).ToArray();
         random.Shuffle(shuffled);
         var selected = shuffled.Take(rounds);
         var starting = state with { Questions = [.. selected], ScheduledStart = null, ScheduledStartMissed = false };

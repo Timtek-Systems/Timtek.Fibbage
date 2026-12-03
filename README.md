@@ -41,7 +41,7 @@ General Trivia. At least one pack must stay enabled.
 
 Everyone in the lobby sees the planned round count and enabled packs. The host can
 change either until the game starts without changing the scheduled start time. Each game
-draws questions from all enabled packs without repeating a question within that game.
+draws questions from the combined pool of enabled packs without repeating a question within that game.
 Pack choices carry over when the host returns to the lobby and can be changed for the next game.
 The lobby shows a countdown. If fewer than three players are connected when it ends,
 the lobby stays open and the host can reschedule or start manually when enough players
