@@ -1,17 +1,9 @@
 @page
 @model Timtek.Fibbage.Web.Pages.IndexModel
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0066cc">
-    <title>LAN Fibbage | Timtek Systems</title>
-    <link rel="stylesheet" href="/game.css">
+@section Scripts {
     <script defer src="/vendor/signalr.js"></script>
     <script defer src="/game.js"></script>
-</head>
-<body>
+}
     <header class="masthead">
         <div class="brand">
             <img src="/timtek-logo.png" width="56" alt="Timtek Systems logo">
@@ -73,5 +65,3 @@
             <button id="reset" type="button" hidden>Back to lobby</button>
         </section>
     </main>
-</body>
-</html>

@@ -29,11 +29,10 @@ await using (var stream = File.OpenRead(questionPath))
     builder.Services.AddSingleton<IReadOnlyList<Question>>(questions);
 }
 
-var signalrPath = Path.Combine(builder.Environment.ContentRootPath, "node_modules", "@microsoft",
-    "signalr", "dist", "browser", "signalr.min.js");
+var signalrPath = Path.Combine(AppContext.BaseDirectory, "vendor", "signalr.js");
 if (!File.Exists(signalrPath))
 {
-    throw new FileNotFoundException("Run npm ci in the web project to install the local SignalR client.", signalrPath);
+    throw new FileNotFoundException("Build the web project to restore the local SignalR browser client.", signalrPath);
 }
 
 var app = builder.Build();

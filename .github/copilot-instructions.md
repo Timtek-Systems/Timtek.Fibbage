@@ -4,9 +4,9 @@ Use the [Fibbage Design Spec](../docs/Fibbage/Fibbage%20Design%20Spec.md) for pr
 
 ## Build and test
 
-- Restore the local browser client with `npm ci --prefix .\src\Timtek.Fibbage.Web`, then build with `dotnet build` (requires the .NET 11 SDK).
+- Run `dotnet build` with the .NET 11 SDK. The web project restores the pinned SignalR browser client during the build without Node.js.
 - Run the unit suite with `& 'C:\NCrunch Console Tool\NCrunch.exe' Timtek.Fibbage.slnx /O NCrunchResults -NCrunchCacheStoragePath C:\NCrunchCache`. Append `-TestsToExecuteAutomatically "HasCategory 'HostHandoff'"` to run a single spec.
-- Run `npm run smoke --prefix .\src\Timtek.Fibbage.Web` after a Debug build to exercise a full round through SignalR. It starts its own loopback server.
+- For the optional smoke test, run `npm ci --prefix .\src\Timtek.Fibbage.Web` and then `npm run smoke --prefix .\src\Timtek.Fibbage.Web` after a Debug build. It starts its own loopback server and exercises a full round through SignalR.
 
 ## Architecture
 

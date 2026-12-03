@@ -3,8 +3,40 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <SignalRBrowserVersion>11.0.0</SignalRBrowserVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="TA.Utils.Core" Version="3.7.0" />
+    <PackageReference Include="Timtek.GitFlowVersion" Version="3.3.3" PrivateAssets="all" />
     <ProjectReference Include="..\Timtek.Fibbage.Game\Timtek.Fibbage.Game.csproj" />
+    <SignalRBrowserAsset Include="signalr.js" PackagePath="dist/browser/signalr.min.js"
+                         TargetPath="vendor\signalr.js"
+                         Sha256="830EF76CA570FBC1A5716FF0AE812155B2E09ABC393F7D9D4457D404AD05A53E" />
+    <SignalRBrowserAsset Include="signalr.LICENSE.txt" PackagePath="LICENSE.txt"
+                         TargetPath="vendor\signalr.LICENSE.txt"
+                         Sha256="D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B" />
   </ItemGroup>
+
+  <Target Name="RestoreSignalRBrowserAssets" BeforeTargets="AssignTargetPaths"
+          Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="$(MSBuildProjectFullPath)"
+          Outputs="@(SignalRBrowserAsset->'$(IntermediateOutputPath)signalr\$(SignalRBrowserVersion)\%(Identity)')">
+    <PropertyGroup>
+      <SignalRBrowserAssetDirectory>$(IntermediateOutputPath)signalr\$(SignalRBrowserVersion)\</SignalRBrowserAssetDirectory>
+    </PropertyGroup>
+    <MakeDir Directories="$(SignalRBrowserAssetDirectory)" />
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@microsoft/signalr@$(SignalRBrowserVersion)/%(SignalRBrowserAsset.PackagePath)"
+                  DestinationFolder="$(SignalRBrowserAssetDirectory)"
+                  DestinationFileName="%(SignalRBrowserAsset.Identity).download"
+                  SkipUnchangedFiles="false" />
+    <VerifyFileHash File="$(SignalRBrowserAssetDirectory)%(SignalRBrowserAsset.Identity).download"
+                    Hash="%(SignalRBrowserAsset.Sha256)" Algorithm="SHA256" />
+    <Move SourceFiles="@(SignalRBrowserAsset->'$(SignalRBrowserAssetDirectory)%(Identity).download')"
+          DestinationFiles="@(SignalRBrowserAsset->'$(SignalRBrowserAssetDirectory)%(Identity)')" />
+    <ItemGroup>
+      <Content Include="@(SignalRBrowserAsset->'$(SignalRBrowserAssetDirectory)%(Identity)')"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <FileWrites Include="@(SignalRBrowserAsset->'$(SignalRBrowserAssetDirectory)%(Identity)')" />
+    </ItemGroup>
+  </Target>
 </Project>

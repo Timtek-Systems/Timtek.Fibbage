@@ -28,6 +28,7 @@ p { margin: .45rem 0; }
 .brand img { display: block; height: auto; }
 .eyebrow { font-size: .85rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+.build-version { max-width: 46rem; margin: 0 auto; padding: 0 1rem 1rem; color: #445273; font-size: .85rem; overflow-wrap: anywhere; }
 
 section {
     background: white;

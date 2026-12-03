@@ -4,12 +4,15 @@ A Timtek Systems lunchtime bluffing game for 3–12 players on the same local ne
 
 ## Run locally
 
-Install the .NET 11 SDK and Node.js 24 with npm. From the repository root in PowerShell:
+Install the .NET 11 SDK. From the repository root in PowerShell:
 
 ```powershell
-npm ci --prefix .\src\Timtek.Fibbage.Web
 dotnet run --project .\src\Timtek.Fibbage.Web\Timtek.Fibbage.Web.csproj -- --urls http://localhost:5080
 ```
+
+The build downloads and verifies the pinned SignalR browser client when needed. A fresh
+checkout needs internet access to restore dependencies, but building and running the game
+do not require Node.js or npm.
 
 Open `http://localhost:5080`. To play on other devices, use `http://0.0.0.0:5080` as the
 `--urls` value and share `http://<host-LAN-address>:5080` with players. Keep the port
@@ -26,7 +29,6 @@ address and browser profile to reconnect. Restarting the process ends the game.
 ```powershell
 dotnet build
 & 'C:\NCrunch Console Tool\NCrunch.exe' Timtek.Fibbage.slnx /O NCrunchResults -NCrunchCacheStoragePath C:\NCrunchCache
-npm run smoke --prefix .\src\Timtek.Fibbage.Web
 ```
 
 For just the host-handoff spec:
@@ -38,8 +40,13 @@ For just the host-handoff spec:
 For a filtered run, NCrunch returns `TestsNotRun` (exit code `5`) because the other
 specs were skipped. Check the selected result in `NCrunchResults\TestResultsInNUnitFormat.xml`.
 
-The smoke test starts its own loopback server and plays a full one-round game
-through SignalR, with the real countdowns. Run it after a Debug build and `npm ci`.
+The optional smoke test starts its own loopback server and plays a full one-round game
+through SignalR, with the real countdowns. After a Debug build, use Node.js 24 and npm:
+
+```powershell
+npm ci --prefix .\src\Timtek.Fibbage.Web
+npm run smoke --prefix .\src\Timtek.Fibbage.Web
+```
 
 The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules and MVP.
 The host loads its default question bank from `src/Timtek.Fibbage.Web/Data/questions.json`.
@@ -53,3 +60,4 @@ depending on the exchange rate.
 | --- | --- | ---: | ---: | ---: | ---: |
 | 2026-12-02 | Built the initial playable MVP with GPT-6.2 Sol. | 131.99 | 131.99 | $1.32 | $1.32 |
 | 2026-12-02 | Added the repository cost-tracking instruction and running log. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added the full GitFlow informational version to the shared web footer. | Pending | 131.99 | Pending | $1.32 |
