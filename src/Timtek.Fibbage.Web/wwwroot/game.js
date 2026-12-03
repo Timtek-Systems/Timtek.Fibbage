@@ -17,6 +17,8 @@ let state;
 let dirty = false;
 let refreshTask;
 let actionPending = false;
+let savingRounds = false;
+let requestedRounds;
 let timerEndsAt = null;
 let answerSignature;
 let roundNumber;
@@ -118,9 +120,9 @@ function renderStandings(view, finished) {
 }
 
 function updateLobbyControls() {
-    byId("round-count").disabled = actionPending;
-    byId("start").disabled = actionPending || state?.playersNeededToStart > 0;
-    byId("schedule-start").disabled = actionPending;
+    byId("round-count").disabled = actionPending && !savingRounds;
+    byId("start").disabled = actionPending || savingRounds || state?.playersNeededToStart > 0;
+    byId("schedule-start").disabled = actionPending || savingRounds;
 }
 
 function renderLobby(view, me, host) {
@@ -135,7 +137,7 @@ function renderLobby(view, me, host) {
     text("ready", me?.ready ? "Mark not ready" : "Mark ready");
     const roundLabel = view.totalRounds === 1 ? "1 round" : `${view.totalRounds} rounds`;
     text("lobby-round-count", `Planned game: ${roundLabel}`);
-    byId("round-count").value = String(view.totalRounds);
+    if (!savingRounds) byId("round-count").value = String(view.totalRounds);
     updateLobbyControls();
     show("scheduled-start", Boolean(schedule));
     show("cancel-start", Boolean(schedule));
@@ -272,9 +274,22 @@ function scheduleStart() {
 
 async function changeRoundCount() {
     const roundCount = byId("round-count");
-    const rounds = Number(roundCount.value);
-    await submit("SetRounds", rounds);
-    roundCount.value = String(state.totalRounds);
+    requestedRounds = Number(roundCount.value);
+    if (savingRounds) return;
+
+    savingRounds = true;
+    try {
+        while (requestedRounds !== undefined && state.phase === "Lobby" && state.you === state.host) {
+            const rounds = requestedRounds;
+            requestedRounds = undefined;
+            await submit("SetRounds", rounds);
+        }
+    } finally {
+        savingRounds = false;
+        requestedRounds = undefined;
+        roundCount.value = String(state.totalRounds);
+        updateLobbyControls();
+    }
 }
 
 async function copyInvite() {

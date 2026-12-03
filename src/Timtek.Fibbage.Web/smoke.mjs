@@ -126,6 +126,8 @@ test("the browser displays planned rounds and counts down to the scheduled start
         return elements.get(id);
     };
     let serverView;
+    let finishFirstSave;
+    const roundChanges = [];
     const connection = {
         state: "Connected",
         on() {}, onreconnecting() {}, onreconnected() {}, onclose() {},
@@ -133,8 +135,12 @@ test("the browser displays planned rounds and counts down to the scheduled start
         async invoke(method, rounds) {
             if (method === "GetState") return serverView;
             assert.equal(method, "SetRounds");
-            assert.equal(rounds, 1);
+            assert.equal(byId("round-count").disabled, false);
             assert.equal(byId("start").disabled, true);
+            roundChanges.push(rounds);
+            if (roundChanges.length === 1) {
+                await new Promise(resolve => { finishFirstSave = resolve; });
+            }
             serverView = { ...serverView, totalRounds: rounds };
             return null;
         }
@@ -161,13 +167,21 @@ test("the browser displays planned rounds and counts down to the scheduled start
     assert.equal(byId("start-form").hidden, true);
 
     const schedule = { startsAtUtc: "2026-12-03T12:00:00Z" };
-    serverView = { ...lobby, scheduledStart: schedule, host: "guest", playersNeededToStart: 0 };
+    serverView = { ...lobby, scheduledStart: schedule, host: "guest", playersNeededToStart: 0, totalRounds: 10 };
     render(serverView);
-    assert.equal(byId("round-count").value, "5");
+    assert.equal(byId("round-count").value, "10");
     assert.equal(byId("scheduled-start").hidden, false);
     assert.equal(byId("lobby-timer").textContent, "2m 30s");
+    const changeRounds = listeners.get("round-count:change");
+    byId("round-count").value = "5";
+    const saving = changeRounds();
     byId("round-count").value = "1";
-    await listeners.get("round-count:change")();
+    await changeRounds();
+    assert.deepEqual(roundChanges, [5]);
+    finishFirstSave();
+    await saving;
+    assert.deepEqual(roundChanges, [5, 1]);
+    assert.equal(byId("round-count").value, "1");
     assert.equal(byId("lobby-round-count").textContent, "Planned game: 1 round");
     assert.equal(byId("lobby-timer").textContent, "2m 30s");
     assert.equal(byId("start").disabled, false);
