@@ -1,9 +1,115 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { HubConnectionBuilder } from "@microsoft/signalr";
+
+const url = "http://192.168.10.25:5080/";
+const src = "data:image/png;base64,iVBORw0KGgo=";
+const imageHtml = `<img src="${src}" alt="Join the game">`;
+
+async function clickInviteControl(buttonId, clipboard) {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const listeners = new Map();
+    const elements = new Map();
+    const formats = new Map();
+    function byId(id) {
+        if (!elements.has(id)) {
+            elements.set(id, {
+                addEventListener: (type, listener) => listeners.set(`${id}:${type}`, listener)
+            });
+        }
+        return elements.get(id);
+    }
+    byId("invite-url").value = url;
+    Object.assign(byId("invite-qr-image"), { src, outerHTML: imageHtml });
+    const document = {
+        getElementById: byId,
+        createElement(tag) {
+            assert.equal(tag, "a");
+            return { get outerHTML() { return `<a href="${this.href}">${this.textContent}</a>`; } };
+        },
+        addEventListener: (type, listener) => listeners.set(type, listener),
+        removeEventListener: type => listeners.delete(type),
+        execCommand: command => {
+            assert.equal(command, "copy");
+            let prevented = false;
+            listeners.get("copy")?.({
+                clipboardData: { setData: (type, value) => formats.set(type, value) },
+                preventDefault: () => { prevented = true; }
+            });
+            return prevented;
+        }
+    };
+    const connection = { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() { return connection; }
+    }
+    class ClipboardItem {
+        constructor(data) { this.data = data; }
+    }
+    runInNewContext(script, {
+        document, navigator: { clipboard }, signalR: { HubConnectionBuilder }, ClipboardItem, Blob, fetch, setInterval() {}
+    });
+    const click = listeners.get(`${buttonId}:click`);
+    assert.ok(click, `${buttonId} should have a click handler`);
+    await click();
+    return { formats, status: byId("invite-status").textContent };
+}
+
+test("clicking the lobby QR copies its PNG or rich HTML with a link fallback", async t => {
+    const clickQr = clipboard => clickInviteControl("invite-qr", clipboard);
+
+    await t.test("uses image/png when the browser supports image clipboard writes", async () => {
+        let copied;
+        const result = await clickQr({
+            write: async ([item]) => { copied = await item.data["image/png"]; }
+        });
+        assert.equal(copied.type, "image/png");
+        assert.deepEqual(Buffer.from(await copied.arrayBuffer()), Buffer.from("iVBORw0KGgo=", "base64"));
+        assert.equal(result.status, "QR code copied.");
+    });
+
+    await t.test("copies the embedded QR and plain link over HTTP", async () => {
+        const { formats } = await clickQr(undefined);
+        assert.equal(formats.get("text/html"), imageHtml);
+        assert.equal(formats.get("text/plain"), url);
+    });
+});
+
+test("Copy for Teams copies the full invite in rich HTML and plain text", async t => {
+    const introduction = "Play Fibbage - the network bluffing game. Works in any web browser.";
+    function assertInvite(formats) {
+        const html = formats.get("text/html");
+        assert.ok(html.includes(introduction));
+        assert.ok(html.includes(`Desktop: <a href="${url}">${url}</a>`));
+        assert.ok(html.includes(`Phone: ${imageHtml}`));
+        assert.equal(formats.get("text/plain"), `${introduction}\nDesktop: ${url}\nPhone: ${url}`);
+    }
+
+    await t.test("writes one clipboard item with both formats", async () => {
+        const formats = new Map();
+        await clickInviteControl("invite-teams", {
+            write: async items => {
+                assert.equal(items.length, 1);
+                for (const [type, blob] of Object.entries(items[0].data)) {
+                    formats.set(type, await blob.text());
+                }
+            }
+        });
+        assertInvite(formats);
+    });
+
+    await t.test("copies both formats on plain HTTP", async () => {
+        const { formats } = await clickInviteControl("invite-teams", undefined);
+        assertInvite(formats);
+    });
+});
 
 test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {
     const dll = join("bin", "Debug", "net11.0", "Timtek.Fibbage.Web.dll");
@@ -35,6 +141,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const html = await page.text();
         assert.match(html, /LAN Fibbage/);
         assert.match(html, /Timtek Systems/);
+        assert.doesNotMatch(html, /id="invite-qr"/);
         cookie ??= page.headers.get("set-cookie").split(";")[0];
         const client = new HubConnectionBuilder()
             .withUrl(`${url}/game`, { headers: { Cookie: cookie } })

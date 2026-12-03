@@ -12,6 +12,9 @@ public sealed class IndexModel(IServer server) : PageModel
     /// <summary>Gets the URL players on the same local network can use to join.</summary>
     public string? JoinUrl { get; private set; }
 
+    /// <summary>Gets the embeddable QR image for the lobby invitation.</summary>
+    public string? JoinQrImageUrl => JoinUrl is { } joinUrl ? LanJoinLink.CreateQrImageUrl(joinUrl) : null;
+
     /// <summary>Prepares the player entry page.</summary>
     public void OnGet()
     {

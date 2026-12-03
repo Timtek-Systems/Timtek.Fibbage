@@ -1,12 +1,23 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using QRCoder;
 
 namespace Timtek.Fibbage.Web;
 
 /// <summary>Finds the game URL to share with other players on the local network.</summary>
 public static class LanJoinLink
 {
+    /// <summary>Creates a PNG data URL for a QR code that encodes the LAN join URL.</summary>
+    public static string CreateQrImageUrl(string joinUrl)
+    {
+        using var qrData = QRCodeGenerator.GenerateQrCode(joinUrl, QRCodeGenerator.ECCLevel.M);
+        using var qrCode = new PngByteQRCode(qrData);
+        var image = qrCode.GetGraphic(8);
+        var base64 = Convert.ToBase64String(image);
+        return $"data:image/png;base64,{base64}";
+    }
+
     internal static IEnumerable<(IPAddress Address, bool HasGateway)> GetNetworkAddresses()
     {
         return from adapter in NetworkInterface.GetAllNetworkInterfaces()

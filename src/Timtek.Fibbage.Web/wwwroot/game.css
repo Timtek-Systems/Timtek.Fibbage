@@ -48,6 +48,9 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
 :is(button, input, select):focus-visible { outline: 3px solid #7043b0; outline-offset: 3px; }
 
 #invite-form { margin-bottom: .75rem; }
+#invite-qr { display: grid; justify-items: center; gap: .35rem; max-width: 100%; margin: .5rem 0 .75rem; }
+#invite-qr-image { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
+#invite-teams { display: block; margin-bottom: .75rem; }
 
 .round-header {
     display: flex;
@@ -82,6 +85,7 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
 ol, ul { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
 li { margin-block: .4rem; }
 li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+#answers button { text-transform: uppercase; }
 li small { display: block; color: #445273; }
 .truth { font-weight: 600; color: #165532; }
 #error { color: #821f33; background: #ffeff2; border-radius: .4rem; padding: .75rem; margin-bottom: 1rem; }

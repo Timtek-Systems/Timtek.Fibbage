@@ -14,10 +14,16 @@ The build downloads and verifies the pinned SignalR browser client when needed. 
 checkout needs internet access to restore dependencies, but building and running the game
 do not require Node.js or npm.
 
-Open `http://localhost:5080`, join the lobby, and use **Copy join link** to invite
-players on the same network. The game listens for LAN connections by default. Run it
-only on a trusted network; if another device can't open the link, check whether
-the network or firewall blocks inbound TCP port `5080`. For local-only play, add
+Open `http://localhost:5080` and join the lobby. Players on the same network can
+scan the lobby QR code with their phone camera. Use **Copy for Teams** to paste a
+ready-to-send invite with the link and QR code. You can also use **Copy join link**
+or **Copy QR code** separately. If your messaging app drops the image, paste the QR
+code separately using the browser's **Copy image** command, or use **Copy QR code**
+from the lobby on `localhost` to copy the image directly.
+
+The game listens for LAN connections by default. Run it only on a trusted
+network; if another device can't open the link, check whether the network or
+firewall blocks inbound TCP port `5080`. For local-only play, add
 `-- --urls http://localhost:5080` to the launch command. The game does not need
 internet access after dependencies are installed.
 
@@ -66,3 +72,7 @@ depending on the exchange rate.
 | 2026-12-03 | Opened voting as soon as the last bluff is submitted and made round phases more distinct. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added a player-facing rules guide to the landing page. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Enabled LAN play by default and added a copyable lobby invite link. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added an introduction to the How to play guide. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Made voting answers display in consistent casing. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added a scannable, copyable lobby invite QR code. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added a copyable Teams invite with the join link and QR code. | Pending | 131.99 | Pending | $1.32 |

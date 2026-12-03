@@ -241,10 +241,86 @@ function reportInviteCopy(message) {
     show("invite-status", true);
 }
 
+async function copyInviteQr() {
+    const image = byId("invite-qr-image");
+    if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+        try {
+            const png = fetch(image.src).then(response => response.blob());
+            await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+            reportInviteCopy("QR code copied.");
+            return;
+        } catch (error) {
+            console.warn(error);
+        }
+    }
+
+    if (copyInviteAsHtml(image.outerHTML, byId("invite-url").value)) {
+        reportInviteCopy("Invite copied. If it pastes as a link, use your browser's Copy image command for the QR code.");
+    } else {
+        reportInviteCopy("Couldn't copy the QR code. Use your browser's Copy image command, or copy the join link.");
+    }
+}
+
+async function copyTeamsInvite() {
+    const url = byId("invite-url").value;
+    const qr = byId("invite-qr-image").outerHTML;
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = url;
+    const introduction = "Play Fibbage - the network bluffing game. Works in any web browser.";
+    const html = `<div>${introduction}</div><div>Desktop: ${link.outerHTML}</div><div>Phone: ${qr}</div>`;
+    const plainText = `${introduction}\nDesktop: ${url}\nPhone: ${url}`;
+    const copied = await copyFormattedInvite(html, plainText);
+    reportInviteCopy(copied
+        ? "Teams invite copied. If the QR code is missing after pasting, copy it separately."
+        : "Couldn't copy the Teams invite. Copy the join link and QR code separately.");
+}
+
+async function copyFormattedInvite(html, plainText) {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+        try {
+            const item = new ClipboardItem({
+                "text/html": new Blob([html], { type: "text/html" }),
+                "text/plain": new Blob([plainText], { type: "text/plain" })
+            });
+            await navigator.clipboard.write([item]);
+            return true;
+        } catch (error) {
+            console.warn(error);
+        }
+    }
+
+    return copyInviteAsHtml(html, plainText);
+}
+
+function copyInviteAsHtml(html, plainText) {
+    // The Clipboard API is not available on plain HTTP LAN addresses.
+    let wroteFormats = false;
+    const writeFormats = event => {
+        if (!event.clipboardData) return;
+        event.clipboardData.setData("text/html", html);
+        event.clipboardData.setData("text/plain", plainText);
+        event.preventDefault();
+        wroteFormats = true;
+    };
+
+    document.addEventListener("copy", writeFormats);
+    try {
+        return document.execCommand?.("copy") && wroteFormats;
+    } catch (error) {
+        console.warn(error);
+        return false;
+    } finally {
+        document.removeEventListener("copy", writeFormats);
+    }
+}
+
 handleForm("join-form", () => submit("Join", byId("name").value));
 handleForm("start-form", () => submit("Start", Number(byId("round-count").value)));
 handleForm("bluff-form", () => submit("SubmitBluff", state.roundNumber, byId("bluff").value));
 if (byId("invite-form")) handleForm("invite-form", copyInvite);
+byId("invite-qr")?.addEventListener("click", copyInviteQr);
+byId("invite-teams")?.addEventListener("click", copyTeamsInvite);
 byId("ready").addEventListener("click", () => {
     const me = state.players.find(player => player.id === state.you);
     void submit("SetReady", !me.ready);
