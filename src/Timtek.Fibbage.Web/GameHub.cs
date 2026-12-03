@@ -75,6 +75,13 @@ internal sealed class GameHub : Hub<IGameClient>
         return room.ApplyAsync(action);
     }
 
+    /// <summary>Requests that the host enable or disable a lobby question pack.</summary>
+    public Task<string?> SetPackEnabled(string? packId, bool enabled)
+    {
+        var action = new SetPackEnabled(Session, packId, enabled);
+        return room.ApplyAsync(action);
+    }
+
     /// <summary>Requests that the host start the game.</summary>
     public Task<string?> Start()
     {

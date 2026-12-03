@@ -34,8 +34,15 @@ The game does not need internet access after dependencies are installed.
 
 The first player to join is host. The host picks a round count and can start manually
 once three players are connected, or choose a future date and time with **Schedule start**.
-Everyone in the lobby sees the planned round count. The host can change it until
-the game starts without changing the scheduled start time.
+Under **Question packs**, the host can enable any combination of General Trivia, Harry
+Potter, Dune, Star Wars, and Star Trek. General Trivia starts enabled; the four themed
+packs each contain 100 questions. To play a single theme, enable it first, then turn off
+General Trivia. At least one pack must stay enabled.
+
+Everyone in the lobby sees the planned round count and enabled packs. The host can
+change either until the game starts without changing the scheduled start time. Each game
+draws questions from all enabled packs without repeating a question within that game.
+Pack choices carry over when the host returns to the lobby and can be changed for the next game.
 The lobby shows a countdown. If fewer than three players are connected when it ends,
 the lobby stays open and the host can reschedule or start manually when enough players
 join. The host can replace or cancel a scheduled start, or start early.
@@ -69,7 +76,8 @@ npm run smoke --prefix .\src\Timtek.Fibbage.Web
 ```
 
 The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules and MVP.
-The host loads its default question bank from `src/Timtek.Fibbage.Web/Data/questions.json`.
+The server loads the General Trivia bank (`questions.json`) and the themed packs from
+`src/Timtek.Fibbage.Web/Data/` at startup.
 
 ## Development cost log
 
@@ -91,3 +99,4 @@ depending on the exchange rate.
 | 2026-12-03 | Documented why isolated phone Wi-Fi cannot reach an office-LAN game and how to join from an office computer. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added host-controlled scheduled starts and a lobby countdown. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Made the planned round count editable and visible to all players until the game starts. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added four themed question packs and host controls to select packs before each game. | Pending | 131.99 | Pending | $1.32 |

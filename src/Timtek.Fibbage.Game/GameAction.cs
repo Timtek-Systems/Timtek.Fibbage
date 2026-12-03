@@ -15,6 +15,9 @@ public sealed record class SetReady(Guid Session, bool Ready) : GameAction;
 /// <summary>Changes the number of rounds planned for the lobby's next game.</summary>
 public sealed record class SetRounds(Guid Session, int Rounds) : GameAction;
 
+/// <summary>Enables or disables a question pack for the lobby's next game.</summary>
+public sealed record class SetPackEnabled(Guid Session, string? PackId, bool Enabled) : GameAction;
+
 /// <summary>Starts a game with the lobby's round count.</summary>
 public sealed record class Start(Guid Session) : GameAction;
 

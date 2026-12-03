@@ -8,6 +8,9 @@ public enum GamePhase { Lobby, Question, Writing, Voting, Reveal, Intermission, 
 /// <summary>A question bank entry, including data withheld until the reveal.</summary>
 public sealed record Question(string Category, string Prompt, string CorrectAnswer, string Explanation);
 
+/// <summary>A named collection of questions the host can enable for a game.</summary>
+public sealed record QuestionPack(string Id, string Name, ImmutableArray<Question> Questions);
+
 /// <summary>A seat and its private browser identity, readiness, and lifetime game statistics.</summary>
 public sealed record Player(Guid Id, Guid Session, string Name, bool Online = true, bool Ready = false,
     int Score = 0, int Correct = 0, int Fooled = 0, int BestBluffVotes = 0, string? BestBluff = null);
@@ -33,6 +36,7 @@ public sealed record GameState
     public ScheduledStart? ScheduledStart { get; init; }
     public bool ScheduledStartMissed { get; init; }
     public int? LobbyRounds { get; init; }
+    public ImmutableHashSet<string>? EnabledPackIds { get; init; }
     public ImmutableArray<Player> Players { get; init; } = [];
     public Guid? HostId { get; init; }
     public int RoundNumber { get; init; }

@@ -12,14 +12,22 @@ public sealed class GameEngine
     private const int FooledPlayerPoints = 500;
     private readonly TimeProvider timeProvider;
     private readonly Random random;
-    private readonly ImmutableArray<Question> questions;
+    private readonly ImmutableArray<QuestionPack> packs;
+    private readonly ImmutableHashSet<string> defaultPackIds;
 
     /// <summary>Initializes the engine with its clock, shuffle source, and question bank.</summary>
     public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<Question> questions)
+        : this(timeProvider, random, [new QuestionPack("general", "General Trivia", [.. questions])])
+    {
+    }
+
+    /// <summary>Initializes the engine with question packs; the first pack is enabled by default.</summary>
+    public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<QuestionPack> packs)
     {
         this.timeProvider = timeProvider;
         this.random = random;
-        this.questions = [.. questions];
+        this.packs = [.. packs];
+        defaultPackIds = [this.packs[0].Id];
     }
 
     /// <summary>Applies a game action to an immutable room state.</summary>
@@ -40,6 +48,7 @@ public sealed class GameEngine
             SetPresence presence => ChangePresence(current, presence),
             SetReady ready => ChangeReadiness(current, ready),
             SetRounds rounds => ChangeRoundCount(current, rounds),
+            SetPackEnabled pack => ChangePackEnabled(current, pack),
             Start start => StartGame(current, start, now),
             ScheduleStart schedule => ScheduleGame(current, schedule, now),
             CancelScheduledStart cancel => CancelSchedule(current, cancel),
@@ -84,13 +93,17 @@ public sealed class GameEngine
         }
 
         var playersNeeded = PlayersNeededToStart(state);
-        var totalRounds = state.Phase == GamePhase.Lobby ? GetLobbyRounds(state) : state.Questions.Length;
+        var inLobby = state.Phase == GamePhase.Lobby;
+        var totalRounds = inLobby ? GetLobbyRounds(state) : state.Questions.Length;
+        var enabledPackIds = GetEnabledPackIds(state);
         return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, totalRounds, playersNeeded,
             player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, [.. seats], answers,
             choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted)
         {
             ScheduledStart = state.ScheduledStart,
-            ScheduledStartMissed = state.ScheduledStartMissed
+            ScheduledStartMissed = state.ScheduledStartMissed,
+            QuestionPacks = inLobby ? [.. packs.Select(pack => new QuestionPackView(
+                pack.Id, pack.Name, enabledPackIds.Contains(pack.Id)))] : []
         };
     }
 
@@ -172,7 +185,7 @@ public sealed class GameEngine
             return new GameResult(state, "Only the lobby host can change the number of rounds.");
         }
 
-        var error = RoundCountError(action.Rounds);
+        var error = RoundCountError(state, action.Rounds);
         if (error is not null)
         {
             return new GameResult(state, error);
@@ -180,6 +193,30 @@ public sealed class GameEngine
 
         var updated = GetLobbyRounds(state) == action.Rounds ? state : state with { LobbyRounds = action.Rounds };
         return new GameResult(updated);
+    }
+
+    private GameResult ChangePackEnabled(GameState state, SetPackEnabled action)
+    {
+        if (state.Phase != GamePhase.Lobby || !IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the lobby host can change question packs.");
+        }
+
+        if (action.PackId is not { } id || !packs.Any(pack => pack.Id == id))
+        {
+            return new GameResult(state, "That question pack is not available.");
+        }
+
+        var enabledPackIds = GetEnabledPackIds(state);
+        if (enabledPackIds.Contains(id) == action.Enabled)
+        {
+            return new GameResult(state);
+        }
+
+        var updated = action.Enabled ? enabledPackIds.Add(id) : enabledPackIds.Remove(id);
+        return updated.Count == 0
+            ? new GameResult(state, "Keep at least one question pack enabled.")
+            : new GameResult(state with { EnabledPackIds = updated });
     }
 
     private GameResult StartGame(GameState state, Start action, DateTime now)
@@ -195,7 +232,7 @@ public sealed class GameEngine
         }
 
         var rounds = GetLobbyRounds(state);
-        var error = RoundCountError(rounds);
+        var error = RoundCountError(state, rounds);
         return error is null
             ? new GameResult(StartRounds(state, now))
             : new GameResult(state, error);
@@ -215,7 +252,7 @@ public sealed class GameEngine
         }
 
         var rounds = GetLobbyRounds(state);
-        var error = RoundCountError(rounds);
+        var error = RoundCountError(state, rounds);
         if (error is not null)
         {
             return new GameResult(state, error);
@@ -236,20 +273,33 @@ public sealed class GameEngine
         return new GameResult(state.ScheduledStart is null ? state : state with { ScheduledStart = null });
     }
 
-    private int AvailableRounds => Math.Min(MaximumRounds, questions.Length);
+    private ImmutableHashSet<string> GetEnabledPackIds(GameState state) => state.EnabledPackIds ?? defaultPackIds;
 
-    private int GetLobbyRounds(GameState state) => state.LobbyRounds ?? AvailableRounds;
-
-    private string? RoundCountError(int rounds)
+    private int AvailableRounds(GameState state)
     {
-        var maximum = AvailableRounds;
+        var enabledPackIds = GetEnabledPackIds(state);
+        var questionCount = packs.Where(pack => enabledPackIds.Contains(pack.Id)).Sum(pack => pack.Questions.Length);
+        return Math.Min(MaximumRounds, questionCount);
+    }
+
+    private int GetLobbyRounds(GameState state)
+    {
+        var available = AvailableRounds(state);
+        return Math.Min(state.LobbyRounds ?? available, available);
+    }
+
+    private string? RoundCountError(GameState state, int rounds)
+    {
+        var maximum = AvailableRounds(state);
         return rounds < 1 || rounds > maximum ? $"Choose between 1 and {maximum} rounds." : null;
     }
 
     private GameState StartRounds(GameState state, DateTime now)
     {
         var rounds = GetLobbyRounds(state);
-        var shuffled = questions.ToArray();
+        var enabledPackIds = GetEnabledPackIds(state);
+        var shuffled = packs.Where(pack => enabledPackIds.Contains(pack.Id))
+            .SelectMany(pack => pack.Questions).ToArray();
         random.Shuffle(shuffled);
         var selected = shuffled.Take(rounds);
         var starting = state with { Questions = [.. selected], ScheduledStart = null, ScheduledStartMissed = false };
@@ -324,7 +374,10 @@ public sealed class GameEngine
         {
             Ready = false, Score = 0, Correct = 0, Fooled = 0, BestBluff = null, BestBluffVotes = 0
         });
-        return new GameResult(new GameState { HostId = state.HostId, Players = [.. players] });
+        return new GameResult(new GameState
+        {
+            HostId = state.HostId, Players = [.. players], EnabledPackIds = state.EnabledPackIds
+        });
     }
 
     private GameState Advance(GameState state, DateTime now)

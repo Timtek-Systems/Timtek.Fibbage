@@ -111,7 +111,7 @@ test("Copy for Teams copies the full invite in rich HTML and plain text", async 
     });
 });
 
-test("the browser displays planned rounds and counts down to the scheduled start", async () => {
+test("the browser displays planned rounds and packs and counts down to the scheduled start", async () => {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const elements = new Map();
     const listeners = new Map();
@@ -119,7 +119,9 @@ test("the browser displays planned rounds and counts down to the scheduled start
         if (!elements.has(id)) {
             elements.set(id, {
                 dataset: {},
+                children: [],
                 addEventListener: (type, listener) => listeners.set(`${id}:${type}`, listener),
+                append(...children) { this.children.push(...children); },
                 replaceChildren() {}
             });
         }
@@ -132,16 +134,25 @@ test("the browser displays planned rounds and counts down to the scheduled start
         state: "Connected",
         on() {}, onreconnecting() {}, onreconnected() {}, onclose() {},
         start: () => new Promise(() => {}),
-        async invoke(method, rounds) {
+        async invoke(method, value, enabled) {
             if (method === "GetState") return serverView;
+            if (method === "SetPackEnabled") {
+                assert.equal(byId("question-packs").disabled, true);
+                assert.equal(byId("start").disabled, true);
+                const questionPacks = serverView.questionPacks.map(pack =>
+                    pack.id === value ? { ...pack, enabled } : pack);
+                if (!questionPacks.some(pack => pack.enabled)) return "Keep at least one question pack enabled.";
+                serverView = { ...serverView, questionPacks };
+                return null;
+            }
             assert.equal(method, "SetRounds");
             assert.equal(byId("round-count").disabled, false);
             assert.equal(byId("start").disabled, true);
-            roundChanges.push(rounds);
+            roundChanges.push(value);
             if (roundChanges.length === 1) {
                 await new Promise(resolve => { finishFirstSave = resolve; });
             }
-            serverView = { ...serverView, totalRounds: rounds };
+            serverView = { ...serverView, totalRounds: value };
             return null;
         }
     };
@@ -152,7 +163,14 @@ test("the browser displays planned rounds and counts down to the scheduled start
     }
     let elapsed = 5000;
     const { render, renderTimer } = runInNewContext(`${script}\n({ render, renderTimer })`, {
-        document: { getElementById: byId, createElement: () => ({}) },
+        document: {
+            getElementById: byId,
+            createElement: () => ({
+                children: [],
+                append(...children) { this.children.push(...children); },
+                addEventListener(type, listener) { this[type] = listener; }
+            })
+        },
         signalR: { HubConnectionBuilder, HubConnectionState: { Connected: "Connected" } },
         performance: { now: () => elapsed },
         console,
@@ -160,11 +178,17 @@ test("the browser displays planned rounds and counts down to the scheduled start
     });
     const lobby = {
         phase: "Lobby", players: [{ id: "guest", name: "Grace" }], you: "guest", host: "host", playersNeededToStart: 1,
-        serverUtc: "2026-12-03T11:57:30Z", roundNumber: 0, totalRounds: 5, answers: [], choices: []
+        serverUtc: "2026-12-03T11:57:30Z", roundNumber: 0, totalRounds: 5, answers: [], choices: [],
+        questionPacks: [
+            { id: "general", name: "General Trivia", enabled: true },
+            { id: "dune", name: "Dune", enabled: false }
+        ]
     };
     render(lobby);
     assert.equal(byId("lobby-round-count").textContent, "Planned game: 5 rounds");
     assert.equal(byId("start-form").hidden, true);
+    assert.equal(byId("question-packs").hidden, true);
+    assert.equal(byId("lobby-pack-summary").textContent, "Enabled packs: General Trivia");
 
     const schedule = { startsAtUtc: "2026-12-03T12:00:00Z" };
     serverView = { ...lobby, scheduledStart: schedule, host: "guest", playersNeededToStart: 0, totalRounds: 10 };
@@ -172,6 +196,17 @@ test("the browser displays planned rounds and counts down to the scheduled start
     assert.equal(byId("round-count").value, "10");
     assert.equal(byId("scheduled-start").hidden, false);
     assert.equal(byId("lobby-timer").textContent, "2m 30s");
+    assert.equal(byId("question-packs").hidden, false);
+    const [general, dune] = byId("pack-options").children.map(label => label.children[0]);
+    general.checked = false;
+    await general.change();
+    assert.equal(general.checked, true);
+    assert.match(byId("error").textContent, /at least one question pack/);
+    dune.checked = true;
+    await dune.change();
+    general.checked = false;
+    await general.change();
+    assert.equal(byId("lobby-pack-summary").textContent, "Enabled packs: Dune");
     const changeRounds = listeners.get("round-count:change");
     byId("round-count").value = "5";
     const saving = changeRounds();
@@ -189,6 +224,8 @@ test("the browser displays planned rounds and counts down to the scheduled start
     render({ ...serverView, host: "host" });
     assert.equal(byId("lobby-round-count").textContent, "Planned game: 1 round");
     assert.equal(byId("start-form").hidden, true);
+    assert.equal(byId("question-packs").hidden, true);
+    assert.equal(byId("lobby-pack-summary").textContent, "Enabled packs: Dune");
 
     elapsed += 200_000;
     renderTimer();
@@ -295,8 +332,20 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const lobby = await host.client.invoke("GetState");
         assert.equal(lobby.players.length, 3);
         assert.equal(lobby.you, lobby.host);
+        assert.deepEqual(lobby.questionPacks.map(({ name, enabled }) => [name, enabled]), [
+            ["General Trivia", true], ["Harry Potter", false], ["Dune", false], ["Star Wars", false], ["Star Trek", false]
+        ]);
+        assert.ok(lobby.questionPacks.every(pack => Object.keys(pack).sort().join(",") === "enabled,id,name"));
         assert.ok(await guest.client.invoke("Start"));
         assert.ok(await guest.client.invoke("SetRounds", 1));
+        assert.ok(await guest.client.invoke("SetPackEnabled", "star-wars", true));
+        assert.ok(await host.client.invoke("SetPackEnabled", "general", false));
+        const packInGuestLobby = waitForState(guest, state => state.questionPacks.some(pack =>
+            pack.id === "star-wars" && pack.enabled), "the Star Wars pack", { readCurrent: false });
+        const enableStarWars = host.client.invoke("SetPackEnabled", "star-wars", true);
+        const [, packError] = await Promise.all([packInGuestLobby, enableStarWars]);
+        assert.equal(packError, null);
+        assert.equal(await host.client.invoke("SetPackEnabled", "general", false), null);
         assert.equal(await guest.client.invoke("SetReady", true), null);
         const manualRounds = waitForState(guest, state => state.totalRounds === 1, "one planned round", { readCurrent: false });
         const manualChange = host.client.invoke("SetRounds", 1);
@@ -306,6 +355,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(await host.client.invoke("Start"), null);
         const writing = await waitForPhase(host, "Writing");
         assert.ok(writing.prompt);
+        assert.equal(writing.category, "Star Wars");
         assert.equal(writing.totalRounds, 1);
         assert.deepEqual(writing.answers, []);
         assert.equal(await host.client.invoke("SubmitBluff", 1, "A particularly convincing office chair"), null);
@@ -337,9 +387,11 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
             ["Grace", 1000], ["Ada", 500], ["Katherine", 0]
         ]);
         assert.equal(await host.client.invoke("Reset"), null);
-        assert.equal((await host.client.invoke("GetState")).phase, "Lobby");
+        const reopened = await host.client.invoke("GetState");
+        assert.equal(reopened.phase, "Lobby");
+        assert.deepEqual(reopened.questionPacks.filter(pack => pack.enabled).map(pack => pack.id), ["star-wars"]);
 
-        const nextStart = new Date(Date.now() + 3500).toISOString();
+        const nextStart = new Date(Date.now() + 5000).toISOString();
         assert.equal(await host.client.invoke("ScheduleStart", nextStart), null);
         const scheduled = await guest.client.invoke("GetState");
         assert.equal(scheduled.phase, "Lobby");
@@ -350,10 +402,14 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(scheduledError, null);
         assert.equal(updated.phase, "Lobby");
         assert.deepEqual(updated.scheduledStart, scheduled.scheduledStart);
+        assert.equal(await host.client.invoke("SetPackEnabled", "dune", true), null);
+        assert.equal(await host.client.invoke("SetPackEnabled", "star-wars", false), null);
         const started = await waitForPhase(guest, "Question");
         assert.equal(started.totalRounds, 5);
+        assert.equal(started.category, "Dune");
         assert.equal(started.scheduledStart, null);
         assert.ok(await host.client.invoke("SetRounds", 10));
+        assert.ok(await host.client.invoke("SetPackEnabled", "star-trek", true));
     } finally {
         await Promise.all(browsers.map(({ client }) => client.stop()));
     }
