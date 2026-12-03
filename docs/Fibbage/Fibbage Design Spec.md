@@ -83,7 +83,7 @@ Question displayed:
 
 > What animal was briefly employed as a station master in Japan?
 
-Players have 30 seconds to submit a fake answer.
+Players have up to 30 seconds to submit a fake answer.
 
 ---
 
@@ -103,7 +103,8 @@ or
 
 Responses remain hidden.
 
-Countdown displayed.
+The countdown stays visible until everyone has submitted or time runs out,
+whichever comes first. Voting then opens immediately.
 
 ---
 

@@ -8,5 +8,6 @@
     <PackageReference Include="Machine.Specifications" Version="1.1.3" />
     <PackageReference Include="Machine.Specifications.Should" Version="1.0.0" />
     <ProjectReference Include="..\..\src\Timtek.Fibbage.Game\Timtek.Fibbage.Game.csproj" />
+    <ProjectReference Include="..\..\src\Timtek.Fibbage.Web\Timtek.Fibbage.Web.csproj" />
   </ItemGroup>
 </Project>

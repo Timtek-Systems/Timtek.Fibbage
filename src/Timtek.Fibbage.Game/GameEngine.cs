@@ -33,7 +33,7 @@ public sealed class GameEngine
             SetPresence presence => ChangePresence(current, presence),
             SetReady ready => ChangeReadiness(current, ready),
             Start start => StartGame(current, start, now),
-            SubmitBluff bluff => RecordBluff(current, bluff),
+            SubmitBluff bluff => RecordBluff(current, bluff, now),
             CastVote vote => RecordVote(current, vote),
             Tick => new GameResult(current),
             Reset reset => ResetGame(current, reset),
@@ -174,7 +174,7 @@ public sealed class GameEngine
         return new GameResult(started);
     }
 
-    private static GameResult RecordBluff(GameState state, SubmitBluff action)
+    private GameResult RecordBluff(GameState state, SubmitBluff action, DateTime now)
     {
         var player = FindPlayer(state, action.Session);
         if (state.Phase != GamePhase.Writing || state.RoundNumber != action.RoundNumber || player is not { Online: true })
@@ -200,7 +200,11 @@ public sealed class GameEngine
         }
 
         var bluff = new Answer(Guid.NewGuid(), text, player.Id);
-        return new GameResult(state with { Round = round with { Answers = round.Answers.Add(bluff) } });
+        var answers = round.Answers.Add(bluff);
+        var updated = state with { Round = round with { Answers = answers } };
+        var everyoneHasSubmitted = answers.Count(answer => answer.AuthorId.HasValue) == state.Players.Length;
+        var next = everyoneHasSubmitted ? OpenVoting(updated, now) : updated;
+        return new GameResult(next);
     }
 
     private static GameResult RecordVote(GameState state, CastVote action)

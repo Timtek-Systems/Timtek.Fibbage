@@ -10,6 +10,7 @@ internal sealed class GameContext
     public GameEngine Engine { get; init; }
     public GameState State { get; set; }
     public GameAction Action { get; set; }
+    public DateTime ExpectedVotingDeadline { get; set; }
     public Guid Session { get; set; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
@@ -70,6 +71,16 @@ internal sealed class GameContextBuilder
         var deadline = expired ? GameContext.Now : GameContext.Now.AddSeconds(1);
         SetRound(GamePhase.Writing, deadline);
         context.Action = new SubmitBluff(Guest.Session, 1, answer);
+        return this;
+    }
+
+    internal GameContextBuilder SubmitFinalBluff()
+    {
+        Submit("Saturn");
+        var thirdBluff = new Answer(Guid.NewGuid(), "Mars", Third.Id);
+        var round = Round with { Answers = Round.Answers.Add(thirdBluff) };
+        context.State = context.State with { Round = round };
+        context.ExpectedVotingDeadline = GameContext.Now.AddSeconds(20);
         return this;
     }
 
@@ -198,6 +209,16 @@ internal class when_a_player_submits_a_valid_bluff : with_game_context
     Establish context = () => Context = ContextBuilder.Submit("Saturn").Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It records_the_bluff = () => Context.Result.State.Round.Answers.Last().Text.ShouldEqual("Saturn");
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "RoundTiming")]
+internal class when_the_last_player_submits_a_bluff_before_the_deadline : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.SubmitFinalBluff().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It opens_voting_immediately = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Voting);
+    It gives_players_the_full_voting_window = () => Context.Result.State.DeadlineUtc.ShouldEqual(Context.ExpectedVotingDeadline);
 }
 
 [Tags("GameEngine")]

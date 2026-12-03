@@ -47,8 +47,37 @@ button.secondary { background: #eaf2fe; border-color: #9ebbe2; color: #183863; }
 button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363; border-color: #c9cdd5; cursor: default; }
 :is(button, input, select):focus-visible { outline: 3px solid #7043b0; outline-offset: 3px; }
 
-.round-header { display: flex; justify-content: space-between; gap: 1rem; }
-#timer { font-size: 1.35rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#invite-form { margin-bottom: .75rem; }
+
+.round-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem;
+    background: var(--phase-accent, #264988);
+    color: white;
+    border-radius: .5rem;
+    margin-bottom: 1rem;
+    padding: .8rem 1rem;
+}
+
+#round[data-phase="Writing"] { --phase-accent: #62348a; }
+#round[data-phase="Voting"] { --phase-accent: #8b3c05; }
+#round[data-phase="Reveal"] { --phase-accent: #166043; }
+#round[data-phase="Intermission"] { --phase-accent: #445273; }
+.round-header .eyebrow { margin: 0 0 .2rem; }
+#phase { font-size: clamp(1.25rem, 5vw, 1.85rem); line-height: 1.15; margin: 0; }
+#timer {
+    font-size: 1.35rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    border: 1px solid currentColor;
+    border-radius: .4rem;
+    margin: 0;
+    padding: .2rem .5rem;
+}
+
 #prompt { overflow-wrap: anywhere; font-size: clamp(1.25rem, 5vw, 1.75rem); margin: .4rem 0 1rem; }
 ol, ul { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
 li { margin-block: .4rem; }

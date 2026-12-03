@@ -1,12 +1,23 @@
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Timtek.Fibbage.Web.Pages;
 
-/// <summary>Issues the anonymous browser-seat cookie before connecting to the room.</summary>
+/// <summary>Prepares the browser seat and the lobby invitation.</summary>
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class IndexModel : PageModel
+public sealed class IndexModel(IServer server) : PageModel
 {
+    /// <summary>Gets the URL players on the same local network can use to join.</summary>
+    public string? JoinUrl { get; private set; }
+
     /// <summary>Prepares the player entry page.</summary>
-    public void OnGet() => BrowserSession.EnsureCookie(HttpContext);
+    public void OnGet()
+    {
+        BrowserSession.EnsureCookie(HttpContext);
+        var listeners = server.Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
+        var networkAddresses = LanJoinLink.GetNetworkAddresses();
+        JoinUrl = LanJoinLink.GetUrl(listeners, networkAddresses, HttpContext.Connection.LocalIpAddress);
+    }
 }

@@ -3,10 +3,10 @@
     "Timtek.Fibbage.Web": {
       "commandName": "Project",
       "launchBrowser": true,
+      "launchUrl": "http://localhost:5080",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
-      },
-      "applicationUrl": "https://localhost:58601;http://localhost:58602"
+      }
     }
   }
 }

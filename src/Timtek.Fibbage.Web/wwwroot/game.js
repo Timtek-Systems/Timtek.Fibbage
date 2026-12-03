@@ -7,11 +7,11 @@ const connection = new signalR.HubConnectionBuilder()
     .build();
 
 const phaseLabels = {
-    Question: "Here comes the question",
+    Question: "Question preview",
     Writing: "Write your bluff",
-    Voting: "Which answer is real?",
-    Reveal: "The truth comes out",
-    Intermission: "Next round coming up"
+    Voting: "Vote for the truth",
+    Reveal: "Round results",
+    Intermission: "Next round soon"
 };
 let state;
 let dirty = false;
@@ -132,7 +132,11 @@ function render(view) {
     }
 
     text("round-number", `Round ${view.roundNumber} of ${view.totalRounds}`);
-    text("phase", phaseLabels[view.phase] ?? "");
+    const round = byId("round");
+    if (round.dataset.phase !== view.phase) {
+        round.dataset.phase = view.phase;
+        text("phase", phaseLabels[view.phase] ?? "");
+    }
     text("category", view.category ?? "");
     text("prompt", view.prompt ?? "");
     timerEndsAt = view.deadlineUtc
@@ -142,7 +146,7 @@ function render(view) {
 
     const writing = view.phase === "Writing";
     show("bluff-form", writing && !view.submitted);
-    const waiting = writing && view.submitted ? "Bluff submitted. Waiting for voting to open."
+    const waiting = writing && view.submitted ? "Bluff submitted. Waiting for the other players."
         : view.phase === "Voting" && view.voted ? "Vote recorded. Waiting for the reveal."
         : "";
     text("waiting", waiting);
@@ -213,9 +217,34 @@ function handleForm(id, action) {
     });
 }
 
+async function copyInvite() {
+    const link = byId("invite-url");
+    if (navigator.clipboard) {
+        try {
+            await navigator.clipboard.writeText(link.value);
+            reportInviteCopy("Join link copied.");
+            return;
+        } catch (error) {
+            console.warn(error);
+        }
+    }
+
+    // The Clipboard API is not available on plain HTTP LAN addresses.
+    link.focus();
+    link.select();
+    const copied = document.execCommand?.("copy");
+    reportInviteCopy(copied ? "Join link copied." : "Link selected. Copy it using your browser's copy command.");
+}
+
+function reportInviteCopy(message) {
+    text("invite-status", message);
+    show("invite-status", true);
+}
+
 handleForm("join-form", () => submit("Join", byId("name").value));
 handleForm("start-form", () => submit("Start", Number(byId("round-count").value)));
 handleForm("bluff-form", () => submit("SubmitBluff", state.roundNumber, byId("bluff").value));
+if (byId("invite-form")) handleForm("invite-form", copyInvite);
 byId("ready").addEventListener("click", () => {
     const me = state.players.find(player => player.id === state.you);
     void submit("SetReady", !me.ready);

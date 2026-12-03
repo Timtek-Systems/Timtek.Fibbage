@@ -7,17 +7,19 @@ A Timtek Systems lunchtime bluffing game for 3–12 players on the same local ne
 Install the .NET 11 SDK. From the repository root in PowerShell:
 
 ```powershell
-dotnet run --project .\src\Timtek.Fibbage.Web\Timtek.Fibbage.Web.csproj -- --urls http://localhost:5080
+dotnet run --project .\src\Timtek.Fibbage.Web
 ```
 
 The build downloads and verifies the pinned SignalR browser client when needed. A fresh
 checkout needs internet access to restore dependencies, but building and running the game
 do not require Node.js or npm.
 
-Open `http://localhost:5080`. To play on other devices, use `http://0.0.0.0:5080` as the
-`--urls` value and share `http://<host-LAN-address>:5080` with players. Keep the port
-on the trusted office network and follow office IT policy for inbound access. The
-game does not need internet access after dependencies are installed.
+Open `http://localhost:5080`, join the lobby, and use **Copy join link** to invite
+players on the same network. The game listens for LAN connections by default. Run it
+only on a trusted network; if another device can't open the link, check whether
+the network or firewall blocks inbound TCP port `5080`. For local-only play, add
+`-- --urls http://localhost:5080` to the launch command. The game does not need
+internet access after dependencies are installed.
 
 The first player to join is host. Once at least three players are connected, the
 host picks a round count and starts the game. Use separate browser profiles to try
@@ -61,3 +63,6 @@ depending on the exchange rate.
 | 2026-12-02 | Built the initial playable MVP with GPT-6.2 Sol. | 131.99 | 131.99 | $1.32 | $1.32 |
 | 2026-12-02 | Added the repository cost-tracking instruction and running log. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added the full GitFlow informational version to the shared web footer. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Opened voting as soon as the last bluff is submitted and made round phases more distinct. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Added a player-facing rules guide to the landing page. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Enabled LAN play by default and added a copyable lobby invite link. | Pending | 131.99 | Pending | $1.32 |
