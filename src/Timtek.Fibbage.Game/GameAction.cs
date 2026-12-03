@@ -12,11 +12,14 @@ public sealed record class SetPresence(Guid Session, bool Online) : GameAction;
 /// <summary>Changes a lobby player's readiness.</summary>
 public sealed record class SetReady(Guid Session, bool Ready) : GameAction;
 
-/// <summary>Starts a game with the requested number of rounds.</summary>
-public sealed record class Start(Guid Session, int Rounds) : GameAction;
+/// <summary>Changes the number of rounds planned for the lobby's next game.</summary>
+public sealed record class SetRounds(Guid Session, int Rounds) : GameAction;
 
-/// <summary>Schedules a game with the requested number of rounds.</summary>
-public sealed record class ScheduleStart(Guid Session, DateTimeOffset StartsAt, int Rounds) : GameAction;
+/// <summary>Starts a game with the lobby's round count.</summary>
+public sealed record class Start(Guid Session) : GameAction;
+
+/// <summary>Schedules a start time for the lobby's game.</summary>
+public sealed record class ScheduleStart(Guid Session, DateTimeOffset StartsAt) : GameAction;
 
 /// <summary>Cancels a pending scheduled start.</summary>
 public sealed record class CancelScheduledStart(Guid Session) : GameAction;

@@ -111,35 +111,70 @@ test("Copy for Teams copies the full invite in rich HTML and plain text", async 
     });
 });
 
-test("the browser counts down to the server's scheduled start", async () => {
+test("the browser displays planned rounds and counts down to the scheduled start", async () => {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const elements = new Map();
+    const listeners = new Map();
     const byId = id => {
-        if (!elements.has(id)) elements.set(id, { dataset: {}, addEventListener() {}, replaceChildren() {} });
+        if (!elements.has(id)) {
+            elements.set(id, {
+                dataset: {},
+                addEventListener: (type, listener) => listeners.set(`${id}:${type}`, listener),
+                replaceChildren() {}
+            });
+        }
         return elements.get(id);
+    };
+    let serverView;
+    const connection = {
+        state: "Connected",
+        on() {}, onreconnecting() {}, onreconnected() {}, onclose() {},
+        start: () => new Promise(() => {}),
+        async invoke(method, rounds) {
+            if (method === "GetState") return serverView;
+            assert.equal(method, "SetRounds");
+            assert.equal(rounds, 1);
+            assert.equal(byId("start").disabled, true);
+            serverView = { ...serverView, totalRounds: rounds };
+            return null;
+        }
     };
     class HubConnectionBuilder {
         withUrl() { return this; }
         withAutomaticReconnect() { return this; }
-        build() {
-            return { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
-        }
+        build() { return connection; }
     }
     let elapsed = 5000;
     const { render, renderTimer } = runInNewContext(`${script}\n({ render, renderTimer })`, {
         document: { getElementById: byId, createElement: () => ({}) },
-        signalR: { HubConnectionBuilder },
+        signalR: { HubConnectionBuilder, HubConnectionState: { Connected: "Connected" } },
         performance: { now: () => elapsed },
+        console,
         setInterval() {}
     });
     const lobby = {
         phase: "Lobby", players: [{ id: "guest", name: "Grace" }], you: "guest", host: "host", playersNeededToStart: 1,
-        serverUtc: "2026-12-03T11:57:30Z", roundNumber: 0, totalRounds: 0, answers: [], choices: []
+        serverUtc: "2026-12-03T11:57:30Z", roundNumber: 0, totalRounds: 5, answers: [], choices: []
     };
-    render({ ...lobby, scheduledStart: { startsAtUtc: "2026-12-03T12:00:00Z", rounds: 5 } });
+    render(lobby);
+    assert.equal(byId("lobby-round-count").textContent, "Planned game: 5 rounds");
+    assert.equal(byId("start-form").hidden, true);
+
+    const schedule = { startsAtUtc: "2026-12-03T12:00:00Z" };
+    serverView = { ...lobby, scheduledStart: schedule, host: "guest", playersNeededToStart: 0 };
+    render(serverView);
+    assert.equal(byId("round-count").value, "5");
     assert.equal(byId("scheduled-start").hidden, false);
     assert.equal(byId("lobby-timer").textContent, "2m 30s");
-    assert.equal(byId("schedule-form").hidden, true);
+    byId("round-count").value = "1";
+    await listeners.get("round-count:change")();
+    assert.equal(byId("lobby-round-count").textContent, "Planned game: 1 round");
+    assert.equal(byId("lobby-timer").textContent, "2m 30s");
+    assert.equal(byId("start").disabled, false);
+
+    render({ ...serverView, host: "host" });
+    assert.equal(byId("lobby-round-count").textContent, "Planned game: 1 round");
+    assert.equal(byId("start-form").hidden, true);
 
     elapsed += 200_000;
     renderTimer();
@@ -189,7 +224,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         return { client, cookie };
     }
 
-    async function waitForState(browser, matches, description) {
+    async function waitForState(browser, matches, description, { readCurrent = true } = {}) {
         const { client } = browser;
         let update;
         let rejectUpdate;
@@ -207,7 +242,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         client.on("StateChanged", update);
         const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${description}`)), 35_000);
         try {
-            void update();
+            if (readCurrent) void update();
             return await reached;
         } finally {
             clearTimeout(timer);
@@ -235,7 +270,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
 
         const [host, guest] = browsers;
         const missedStart = new Date(Date.now() + 1500).toISOString();
-        assert.equal(await host.client.invoke("ScheduleStart", missedStart, 1), null);
+        assert.equal(await host.client.invoke("ScheduleStart", missedStart), null);
         const missed = await waitForState(guest, state => state.scheduledStartMissed, "a missed start");
         assert.equal(missed.phase, "Lobby");
         assert.equal(missed.scheduledStart, null);
@@ -246,11 +281,18 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const lobby = await host.client.invoke("GetState");
         assert.equal(lobby.players.length, 3);
         assert.equal(lobby.you, lobby.host);
-        assert.ok(await guest.client.invoke("Start", 1));
+        assert.ok(await guest.client.invoke("Start"));
+        assert.ok(await guest.client.invoke("SetRounds", 1));
         assert.equal(await guest.client.invoke("SetReady", true), null);
-        assert.equal(await host.client.invoke("Start", 1), null);
+        const manualRounds = waitForState(guest, state => state.totalRounds === 1, "one planned round", { readCurrent: false });
+        const manualChange = host.client.invoke("SetRounds", 1);
+        const [manualLobby, manualError] = await Promise.all([manualRounds, manualChange]);
+        assert.equal(manualError, null);
+        assert.equal(manualLobby.phase, "Lobby");
+        assert.equal(await host.client.invoke("Start"), null);
         const writing = await waitForPhase(host, "Writing");
         assert.ok(writing.prompt);
+        assert.equal(writing.totalRounds, 1);
         assert.deepEqual(writing.answers, []);
         assert.equal(await host.client.invoke("SubmitBluff", 1, "A particularly convincing office chair"), null);
         assert.equal(await guest.client.invoke("SubmitBluff", 1, "A miniature traffic cone"), null);
@@ -283,15 +325,21 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(await host.client.invoke("Reset"), null);
         assert.equal((await host.client.invoke("GetState")).phase, "Lobby");
 
-        const nextStart = new Date(Date.now() + 2500).toISOString();
-        assert.equal(await host.client.invoke("ScheduleStart", nextStart, 5), null);
+        const nextStart = new Date(Date.now() + 3500).toISOString();
+        assert.equal(await host.client.invoke("ScheduleStart", nextStart), null);
         const scheduled = await guest.client.invoke("GetState");
         assert.equal(scheduled.phase, "Lobby");
         assert.equal(Date.parse(scheduled.scheduledStart.startsAtUtc), Date.parse(nextStart));
-        assert.equal(scheduled.scheduledStart.rounds, 5);
+        const scheduledRounds = waitForState(guest, state => state.totalRounds === 5, "five scheduled rounds", { readCurrent: false });
+        const scheduledChange = host.client.invoke("SetRounds", 5);
+        const [updated, scheduledError] = await Promise.all([scheduledRounds, scheduledChange]);
+        assert.equal(scheduledError, null);
+        assert.equal(updated.phase, "Lobby");
+        assert.deepEqual(updated.scheduledStart, scheduled.scheduledStart);
         const started = await waitForPhase(guest, "Question");
         assert.equal(started.totalRounds, 5);
         assert.equal(started.scheduledStart, null);
+        assert.ok(await host.client.invoke("SetRounds", 10));
     } finally {
         await Promise.all(browsers.map(({ client }) => client.stop()));
     }

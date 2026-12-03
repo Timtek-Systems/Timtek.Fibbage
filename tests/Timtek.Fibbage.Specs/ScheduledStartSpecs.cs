@@ -30,13 +30,13 @@ internal sealed class ScheduledStartContextBuilder
         ]),
         State = new GameState { Players = [Host, Guest, Third], HostId = Host.Id },
         Session = Guest.Session,
-        ExpectedSchedule = new ScheduledStart(Now.AddMinutes(5), 2),
+        ExpectedSchedule = new ScheduledStart(Now.AddMinutes(5)),
         ExpectedPreviewDeadline = Now.AddSeconds(5)
     };
 
     private ScheduledStartContextBuilder WithScheduleStartingAt(DateTime startsAtUtc)
     {
-        context.State = context.State with { ScheduledStart = new ScheduledStart(startsAtUtc, 2) };
+        context.State = context.State with { ScheduledStart = new ScheduledStart(startsAtUtc) };
         context.Action = new Tick();
         return this;
     }
@@ -62,7 +62,14 @@ internal sealed class ScheduledStartContextBuilder
 
     internal ScheduledStartContextBuilder WithManualStart()
     {
-        context.Action = new Start(Host.Session, 1);
+        context.State = context.State with { LobbyRounds = 1 };
+        context.Action = new Start(Host.Session);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithLobbyRounds(int rounds)
+    {
+        context.State = context.State with { LobbyRounds = rounds };
         return this;
     }
 
@@ -70,25 +77,31 @@ internal sealed class ScheduledStartContextBuilder
     {
         var startsAt = new DateTimeOffset(context.ExpectedSchedule.StartsAtUtc);
         var hostLocalTime = startsAt.ToOffset(TimeSpan.FromHours(2));
-        context.Action = new ScheduleStart(Host.Session, hostLocalTime, context.ExpectedSchedule.Rounds);
+        context.Action = new ScheduleStart(Host.Session, hostLocalTime);
         return this;
     }
 
     internal ScheduledStartContextBuilder WithGuestScheduling()
     {
-        context.Action = new ScheduleStart(Guest.Session, context.ExpectedSchedule.StartsAtUtc, context.ExpectedSchedule.Rounds);
+        context.Action = new ScheduleStart(Guest.Session, context.ExpectedSchedule.StartsAtUtc);
         return this;
     }
 
     internal ScheduledStartContextBuilder WithHostSchedulingNow()
     {
-        context.Action = new ScheduleStart(Host.Session, Now, context.ExpectedSchedule.Rounds);
+        context.Action = new ScheduleStart(Host.Session, Now);
         return this;
     }
 
-    internal ScheduledStartContextBuilder WithHostSchedulingTooManyRounds()
+    internal ScheduledStartContextBuilder WithHostChangingRounds(int rounds)
     {
-        context.Action = new ScheduleStart(Host.Session, context.ExpectedSchedule.StartsAtUtc, 3);
+        context.Action = new SetRounds(Host.Session, rounds);
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithGuestChangingRounds()
+    {
+        context.Action = new SetRounds(Guest.Session, 1);
         return this;
     }
 
@@ -157,22 +170,59 @@ internal class when_the_host_schedules_a_start_that_is_not_in_the_future : with_
 
 [Subject(typeof(GameEngine))]
 [Tags("GameEngine", "ScheduledStart")]
-internal class when_the_host_schedules_more_rounds_than_the_bank_contains : with_scheduled_start_context
+internal class when_the_host_chooses_more_rounds_than_the_bank_contains : with_scheduled_start_context
 {
-    Establish context = () => Context = ContextBuilder.WithHostSchedulingTooManyRounds().Build();
+    Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithHostChangingRounds(3).Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It rejects_the_schedule = () => Context.Result.Error.ShouldNotBeNull();
+    It rejects_the_change = () => Context.Result.Error.ShouldNotBeNull();
+    It leaves_the_lobby_unchanged = () => Context.Result.State.ShouldEqual(Context.State);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_changes_rounds_for_a_scheduled_game : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithHostChangingRounds(1).Build();
+    Because of = () =>
+    {
+        Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+        Context.View = Context.Engine.View(Context.Result.State, Context.Session);
+    };
+    It shows_the_new_round_count_to_the_guest_without_changing_the_start_time = () =>
+        (Context.View.TotalRounds, Context.View.ScheduledStart, Context.View.Phase)
+        .ShouldEqual((1, Context.ExpectedSchedule, GamePhase.Lobby));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_a_guest_attempts_to_change_rounds : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithGuestChangingRounds().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It rejects_the_change = () => Context.Result.Error.ShouldNotBeNull();
+    It leaves_the_lobby_unchanged = () => Context.Result.State.ShouldEqual(Context.State);
 }
 
 [Subject(typeof(GameEngine))]
 [Tags("GameEngine", "ScheduledStart")]
 internal class when_the_scheduled_start_is_due_with_three_connected_players : with_scheduled_start_context
 {
-    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().Build();
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithLobbyRounds(1).Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It starts_the_scheduled_rounds_with_a_full_question_preview = () =>
         (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.DeadlineUtc, Context.Result.State.ScheduledStart)
-        .ShouldEqual((GamePhase.Question, Context.ExpectedSchedule.Rounds, Context.ExpectedPreviewDeadline, null));
+        .ShouldEqual((GamePhase.Question, 1, Context.ExpectedPreviewDeadline, null));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_attempts_to_change_rounds_as_the_scheduled_start_becomes_due : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithHostChangingRounds(1).Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It rejects_the_change = () => Context.Result.Error.ShouldNotBeNull();
+    It starts_with_the_previously_selected_round_count = () =>
+        (Context.Result.State.Phase, Context.Result.State.Questions.Length).ShouldEqual((GamePhase.Question, 2));
 }
 
 [Subject(typeof(GameEngine))]
@@ -203,7 +253,7 @@ internal class when_the_host_manually_starts_before_the_scheduled_time : with_sc
 {
     Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithManualStart().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It starts_with_the_manual_round_count_and_clears_the_schedule = () =>
+    It starts_with_the_lobby_round_count_and_clears_the_schedule = () =>
         (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.ScheduledStart)
         .ShouldEqual((GamePhase.Question, 1, null));
 }

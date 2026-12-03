@@ -68,17 +68,24 @@ internal sealed class GameHub : Hub<IGameClient>
         return room.ApplyAsync(action);
     }
 
-    /// <summary>Requests that the host start the game.</summary>
-    public Task<string?> Start(int rounds)
+    /// <summary>Requests that the host change the lobby's round count.</summary>
+    public Task<string?> SetRounds(int rounds)
     {
-        var action = new Start(Session, rounds);
+        var action = new SetRounds(Session, rounds);
         return room.ApplyAsync(action);
     }
 
-    /// <summary>Requests a future start and captures the selected round count.</summary>
-    public Task<string?> ScheduleStart(DateTimeOffset startsAt, int rounds)
+    /// <summary>Requests that the host start the game.</summary>
+    public Task<string?> Start()
     {
-        var action = new ScheduleStart(Session, startsAt, rounds);
+        var action = new Start(Session);
+        return room.ApplyAsync(action);
+    }
+
+    /// <summary>Requests a future start.</summary>
+    public Task<string?> ScheduleStart(DateTimeOffset startsAt)
+    {
+        var action = new ScheduleStart(Session, startsAt);
         return room.ApplyAsync(action);
     }
 

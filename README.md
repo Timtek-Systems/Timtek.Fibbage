@@ -34,6 +34,8 @@ The game does not need internet access after dependencies are installed.
 
 The first player to join is host. The host picks a round count and can start manually
 once three players are connected, or choose a future date and time with **Schedule start**.
+Everyone in the lobby sees the planned round count. The host can change it until
+the game starts without changing the scheduled start time.
 The lobby shows a countdown. If fewer than three players are connected when it ends,
 the lobby stays open and the host can reschedule or start manually when enough players
 join. The host can replace or cancel a scheduled start, or start early.
@@ -88,3 +90,4 @@ depending on the exchange rate.
 | 2026-12-03 | Added a copyable Teams invite with the join link and QR code. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Documented why isolated phone Wi-Fi cannot reach an office-LAN game and how to join from an office computer. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added host-controlled scheduled starts and a lobby countdown. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-03 | Made the planned round count editable and visible to all players until the game starts. | Pending | 131.99 | Pending | $1.32 |

@@ -117,6 +117,12 @@ function renderStandings(view, finished) {
     byId("players").replaceChildren(...entries);
 }
 
+function updateLobbyControls() {
+    byId("round-count").disabled = actionPending;
+    byId("start").disabled = actionPending || state?.playersNeededToStart > 0;
+    byId("schedule-start").disabled = actionPending;
+}
+
 function renderLobby(view, me, host) {
     const schedule = view.scheduledStart;
     const needed = view.playersNeededToStart;
@@ -127,14 +133,16 @@ function renderLobby(view, me, host) {
     const missed = view.scheduledStartMissed ? "The game didn't start because fewer than three connected players were present. " : "";
     text("lobby-message", missed + lobbyMessage);
     text("ready", me?.ready ? "Mark not ready" : "Mark ready");
-    byId("start").disabled = needed > 0;
+    const roundLabel = view.totalRounds === 1 ? "1 round" : `${view.totalRounds} rounds`;
+    text("lobby-round-count", `Planned game: ${roundLabel}`);
+    byId("round-count").value = String(view.totalRounds);
+    updateLobbyControls();
     show("scheduled-start", Boolean(schedule));
     show("cancel-start", Boolean(schedule));
     if (schedule) {
         const startsAt = new Date(schedule.startsAtUtc);
         const localTime = startsAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-        const rounds = schedule.rounds === 1 ? "1 round" : `${schedule.rounds} rounds`;
-        text("scheduled-start-details", `Scheduled for ${localTime} (${rounds})`);
+        text("scheduled-start-details", `Scheduled for ${localTime}`);
     }
 }
 
@@ -228,6 +236,7 @@ async function submit(method, ...args) {
     }
 
     actionPending = true;
+    updateLobbyControls();
     showError("");
     try {
         const error = await connection.invoke(method, ...args);
@@ -239,6 +248,7 @@ async function submit(method, ...args) {
         await refresh();
     } finally {
         actionPending = false;
+        updateLobbyControls();
     }
 }
 
@@ -257,8 +267,14 @@ function scheduleStart() {
     }
 
     const startsAtUtc = startsAt.toISOString();
-    const rounds = Number(byId("round-count").value);
-    return submit("ScheduleStart", startsAtUtc, rounds);
+    return submit("ScheduleStart", startsAtUtc);
+}
+
+async function changeRoundCount() {
+    const roundCount = byId("round-count");
+    const rounds = Number(roundCount.value);
+    await submit("SetRounds", rounds);
+    roundCount.value = String(state.totalRounds);
 }
 
 async function copyInvite() {
@@ -360,8 +376,9 @@ function copyInviteAsHtml(html, plainText) {
 }
 
 handleForm("join-form", () => submit("Join", byId("name").value));
-handleForm("start-form", () => submit("Start", Number(byId("round-count").value)));
+handleForm("start-form", () => submit("Start"));
 handleForm("schedule-form", scheduleStart);
+byId("round-count").addEventListener("change", changeRoundCount);
 byId("cancel-start").addEventListener("click", () => submit("CancelScheduledStart"));
 handleForm("bluff-form", () => submit("SubmitBluff", state.roundNumber, byId("bluff").value));
 if (byId("invite-form")) handleForm("invite-form", copyInvite);
