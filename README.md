@@ -128,3 +128,4 @@ depending on the exchange rate.
 | 2026-12-05 | Changed the web page title to Timtek Fibbage. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Added GHCR container publishing and a Watchtower-enabled Compose definition. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Enabled manual runs of the container publishing workflow on `main`. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Made the container smoke test tolerate startup resets and report failed container state. | Pending | 131.99 | Pending | $1.32 |
