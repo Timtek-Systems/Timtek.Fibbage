@@ -1,0 +1,8 @@
+services:
+  fibbage:
+    image: ghcr.io/timtek-systems/timtek.fibbage:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5080:5080"
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"

@@ -82,6 +82,22 @@ The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules a
 The server loads the General Trivia bank (`questions.json`) and the themed packs from
 `src/Timtek.Fibbage.Web/Data/` at startup.
 
+## Deploy with Docker
+
+Pushes to `main` build and check the container, then publish `ghcr.io/timtek-systems/timtek.fibbage`
+for `linux/amd64` and `linux/arm64` with `latest` and the full commit SHA as tags.
+After the first successful publish, make the GHCR package public in its package settings
+so the VPS and Watchtower can pull it without credentials.
+
+Put `deploy/docker-compose.yaml` in `~/docker/fibbage/` on the VPS, then run
+`docker compose up -d` from that directory. The service listens on the VPS's
+`127.0.0.1:5080` for private access or a local reverse proxy. If using a reverse proxy,
+forward WebSocket upgrades for SignalR.
+
+Use the existing Watchtower instance, with Fibbage included in any container or scope
+filters. Watchtower pulls `latest` and replaces the container on its next scheduled
+check, not immediately on push. The restart clears the in-memory game and any scheduled start.
+
 ## Development cost log
 
 Estimated costs use $0.01 USD per AI Credit (AIC). The initial MVP cost about £1,
@@ -108,3 +124,4 @@ depending on the exchange rate.
 | 2026-12-05 | Made the game layout responsive, with scores alongside gameplay on wide screens. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Removed the redundant header label and moved the logo closer to the title. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Changed the web page title to Timtek Fibbage. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Added GHCR container publishing and a Watchtower-enabled Compose definition. | Pending | 131.99 | Pending | $1.32 |
