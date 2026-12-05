@@ -3,6 +3,7 @@ name: Publish Fibbage container
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: fibbage-ghcr
@@ -17,6 +18,7 @@ env:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -40,10 +42,26 @@ jobs:
           docker buildx build --file Dockerfile --platform linux/amd64 --load \
             --tag fibbage-ci "$RUNNER_TEMP/fibbage"
           docker run --detach --name fibbage-ci --publish 127.0.0.1:5080:5080 fibbage-ci
-          trap 'docker logs fibbage-ci; docker rm --force fibbage-ci' EXIT
-          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 \
+          cleanup() {
+            local status=$?
+            if (( status != 0 )); then
+              docker inspect --format '{{json .State}}' fibbage-ci || true
+              docker logs fibbage-ci || true
+            fi
+            if ! docker rm --force fibbage-ci; then
+              echo "::error::Could not remove the smoke-test container."
+              if (( status == 0 )); then
+                status=1
+              fi
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 \
+            --max-time 2 --retry-max-time 20 \
             --output /dev/null http://127.0.0.1:5080/
-          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:5080/vendor/signalr.js
+          curl --fail --silent --show-error --max-time 5 \
+            --output /dev/null http://127.0.0.1:5080/vendor/signalr.js
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:

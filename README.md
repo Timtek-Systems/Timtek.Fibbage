@@ -86,6 +86,8 @@ The server loads the General Trivia bank (`questions.json`) and the themed packs
 
 Pushes to `main` build and check the container, then publish `ghcr.io/timtek-systems/timtek.fibbage`
 for `linux/amd64` and `linux/arm64` with `latest` and the full commit SHA as tags.
+To start it manually, open **Actions > Publish Fibbage container > Run workflow**
+and select `main`. Other branches cannot publish.
 After the first successful publish, make the GHCR package public in its package settings
 so the VPS and Watchtower can pull it without credentials.
 
@@ -125,3 +127,5 @@ depending on the exchange rate.
 | 2026-12-05 | Removed the redundant header label and moved the logo closer to the title. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Changed the web page title to Timtek Fibbage. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Added GHCR container publishing and a Watchtower-enabled Compose definition. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Enabled manual runs of the container publishing workflow on `main`. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Made the container smoke test tolerate startup resets and report failed container state. | Pending | 131.99 | Pending | $1.32 |
