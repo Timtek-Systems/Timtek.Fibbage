@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
+import { get as httpGet } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -19,6 +20,7 @@ async function clickInviteControl(buttonId, clipboard, { includeQrCode = true } 
     function byId(id) {
         if (!elements.has(id)) {
             elements.set(id, {
+                dataset: {},
                 addEventListener: (type, listener) => listeners.set(`${id}:${type}`, listener)
             });
         }
@@ -247,7 +249,7 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
 });
 
-test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {
+async function startApp(t) {
     const dll = join("bin", "Debug", "net11.0", "Timtek.Fibbage.Web.dll");
     const app = spawn("dotnet", [dll, "--urls", "http://127.0.0.1:0"]);
     t.after(async () => {
@@ -258,7 +260,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         }
     });
 
-    const url = await new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
         let output = "";
         app.on("error", reject);
         app.on("exit", code => reject(new Error(`Web host exited (${code}):\n${output}`)));
@@ -269,50 +271,147 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
             if (address) resolve(address);
         });
     });
+}
 
-    async function openBrowser(cookie) {
-        const headers = cookie ? { Cookie: cookie } : {};
-        const page = await fetch(url, { headers });
-        assert.equal(page.status, 200);
-        const html = await page.text();
-        assert.match(html, /LAN Fibbage/);
-        assert.match(html, /Timtek Systems/);
-        assert.doesNotMatch(html, /id="invite-qr"/);
-        cookie ??= page.headers.get("set-cookie").split(";")[0];
-        const client = new HubConnectionBuilder()
-            .withUrl(`${url}/game`, { headers: { Cookie: cookie } })
-            .build();
-        await client.start();
-        return { client, cookie };
+async function createRoom(url) {
+    const landing = await fetch(url);
+    assert.equal(landing.status, 200);
+    const html = await landing.text();
+    assert.match(html, /Create game/);
+    const token = html.match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)?.[1];
+    const cookie = landing.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+    assert.ok(token && cookie, "the create form has an antiforgery token and cookie");
+    const created = await fetch(`${url}/`, {
+        method: "POST", redirect: "manual", headers: { Cookie: cookie },
+        body: new URLSearchParams({ __RequestVerificationToken: token })
+    });
+    assert.equal(created.status, 302);
+    const path = created.headers.get("location");
+    assert.match(path, /^\/rooms\/[0-9a-f]{32}$/);
+    return path;
+}
+
+async function openRoom(url, path, cookie) {
+    const headers = cookie ? { Cookie: cookie } : {};
+    const page = await fetch(`${url}${path}`, { headers });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /Timtek Systems/);
+    assert.doesNotMatch(html, /id="invite-qr"/);
+    assert.ok(html.includes(`data-game-endpoint="${path}/game"`));
+    cookie ??= page.headers.getSetCookie().find(value => value.startsWith("fibbage-seat=")).split(";")[0];
+    const client = new HubConnectionBuilder()
+        .withUrl(`${url}${path}/game`, { headers: { Cookie: cookie } })
+        .build();
+    await client.start();
+    return { client, cookie, html };
+}
+
+test("two games have separate rosters, host controls, notifications, and deadlines", { timeout: 25_000 }, async t => {
+    const url = await startApp(t);
+    const first = await createRoom(url);
+    const second = await createRoom(url);
+    assert.notEqual(first, second);
+    const missing = await fetch(`${url}/rooms/00000000000000000000000000000000`);
+    assert.equal(missing.status, 404);
+    const join = await fetch(`${url}/?code=${second.split("/").at(-1)}`, { redirect: "manual" });
+    assert.equal(join.headers.get("location"), second);
+
+    const proxiedPage = await new Promise((resolve, reject) => {
+        const headers = { Host: "fibbage.example.test", "X-Forwarded-Proto": "https" };
+        httpGet(`${url}${first}`, { headers }, async response => {
+            try {
+                let html = "";
+                response.setEncoding("utf8");
+                for await (const chunk of response) html += chunk;
+                resolve({ status: response.statusCode, cookies: response.headers["set-cookie"], html });
+            } catch (error) { reject(error); }
+        }).on("error", reject);
+    });
+    assert.equal(proxiedPage.status, 200);
+    assert.match(proxiedPage.cookies.join("; "), /; secure/i);
+    assert.ok(proxiedPage.html.includes(`https://fibbage.example.test${first}`));
+
+    const browsers = [];
+    async function joinRoom(path, name, cookie) {
+        const browser = await openRoom(url, path, cookie);
+        browsers.push(browser);
+        assert.equal(await browser.client.invoke("Join", name), null);
+        return browser;
     }
 
-    async function waitForState(browser, matches, description, { readCurrent = true } = {}) {
-        const { client } = browser;
-        let update;
-        let rejectUpdate;
-        const reached = new Promise((resolve, reject) => {
-            rejectUpdate = reject;
-            update = async () => {
-                try {
-                    const state = await client.invoke("GetState");
-                    if (matches(state)) resolve(state);
-                } catch (error) {
-                    reject(error);
-                }
-            };
-        });
-        client.on("StateChanged", update);
-        const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${description}`)), 35_000);
-        try {
-            if (readCurrent) void update();
-            return await reached;
-        } finally {
-            clearTimeout(timer);
-            client.off("StateChanged", update);
-        }
-    }
+    try {
+        const one = await joinRoom(first, "First host");
+        await joinRoom(first, "First guest");
+        await joinRoom(first, "First player");
+        assert.ok(one.html.includes(`${url}${first}`));
+        // Drain this room's join notifications on the connection being observed.
+        await one.client.invoke("GetState");
+        let foreignUpdates = 0;
+        const countUpdates = () => { foreignUpdates++; };
+        one.client.on("StateChanged", countUpdates);
+        const two = await joinRoom(second, "Second host", one.cookie);
+        await joinRoom(second, "Second guest");
+        await joinRoom(second, "Second player");
+        assert.ok(two.html.includes(`${url}${second}`));
+        assert.equal(await two.client.invoke("SetRounds", 1), null);
+        assert.equal(await two.client.invoke("Start"), null);
+        const secondWriting = await waitForPhase(two, "Writing");
+        assert.equal(secondWriting.totalRounds, 1);
+        assert.deepEqual(secondWriting.players.map(player => player.name).sort(), ["Second guest", "Second host", "Second player"]);
+        assert.equal(secondWriting.you, secondWriting.host);
+        const lobby = await one.client.invoke("GetState");
+        assert.equal(lobby.phase, "Lobby");
+        assert.notEqual(lobby.you, secondWriting.you);
+        assert.equal(lobby.you, lobby.host);
+        assert.deepEqual(lobby.players.map(player => player.name).sort(), ["First guest", "First host", "First player"]);
+        assert.equal(foreignUpdates, 0);
+        one.client.off("StateChanged", countUpdates);
 
-    const waitForPhase = (browser, phase) => waitForState(browser, state => state.phase === phase, phase);
+        assert.equal(await one.client.invoke("SetRounds", 5), null);
+        assert.equal(await one.client.invoke("Start"), null);
+        const firstWriting = await waitForPhase(one, "Writing");
+        assert.equal(firstWriting.totalRounds, 5);
+        assert.equal((await two.client.invoke("GetState")).phase, "Writing");
+        assert.equal(await one.client.invoke("SubmitBluff", 1, "An isolated bluff"), null);
+        assert.equal((await two.client.invoke("GetState")).submitted, false);
+    } finally {
+        await Promise.all(browsers.map(({ client }) => client.stop()));
+    }
+});
+
+async function waitForState(browser, matches, description, { readCurrent = true } = {}) {
+    const { client } = browser;
+    let update;
+    let rejectUpdate;
+    const reached = new Promise((resolve, reject) => {
+        rejectUpdate = reject;
+        update = async () => {
+            try {
+                const state = await client.invoke("GetState");
+                if (matches(state)) resolve(state);
+            } catch (error) {
+                reject(error);
+            }
+        };
+    });
+    client.on("StateChanged", update);
+    const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${description}`)), 35_000);
+    try {
+        if (readCurrent) void update();
+        return await reached;
+    } finally {
+        clearTimeout(timer);
+        client.off("StateChanged", update);
+    }
+}
+
+const waitForPhase = (browser, phase) => waitForState(browser, state => state.phase === phase, phase);
+
+test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {
+    const url = await startApp(t);
+    const roomPath = await createRoom(url);
+    const openBrowser = cookie => openRoom(url, roomPath, cookie);
 
     const browsers = [];
     try {

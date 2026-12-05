@@ -1,9 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.SignalR;
 using Timtek.Fibbage.Game;
 using Timtek.Fibbage.Web;
 
 var builder = WebApplication.CreateBuilder(args);
+InvitationOrigin.Read(builder.Configuration);
 if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKey])
     && string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.HttpPortsKey])
     && string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.HttpsPortsKey])
@@ -12,12 +16,37 @@ if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerUrlsKe
     builder.WebHost.UseUrls("http://*:5080");
 }
 
-builder.Services.AddRazorPages();
+builder.Services.AddRazorPages(options => options.Conventions.AddPageRoute("/Index", "/rooms/{roomId:guid}"));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("room-creation", context => HttpMethods.IsPost(context.Request.Method)
+        ? RateLimitPartition.GetFixedWindowLimiter("create", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(1)
+        })
+        : RateLimitPartition.GetNoLimiter("read"));
+});
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
+    if (builder.Configuration["ReverseProxy:KnownNetwork"] is { Length: > 0 } network)
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+});
 builder.Services.AddSignalR().AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter<GamePhase>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(Random.Shared);
-builder.Services.AddSingleton<GameRoom>();
+builder.Services.AddSingleton(services =>
+{
+    var engine = services.GetRequiredService<GameEngine>();
+    var clock = services.GetRequiredService<TimeProvider>();
+    var hub = services.GetRequiredService<IHubContext<GameHub, IGameClient>>();
+    return new GameRooms(engine, clock, id => hub.Clients.Group(id.ToString("N")).StateChanged());
+});
 builder.Services.AddHostedService<GameClock>();
 
 var dataDirectory = Path.Combine(builder.Environment.ContentRootPath, "Data");
@@ -43,10 +72,13 @@ if (!File.Exists(signalrPath))
 }
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
 app.MapGet("/vendor/signalr.js", () => Results.File(signalrPath, "text/javascript"));
 app.MapRazorPages();
-app.MapHub<GameHub>("/game");
+app.MapHub<GameHub>("/rooms/{roomId:guid}/game");
 await app.RunAsync();
 
 static async Task<QuestionPack> LoadPackAsync(string dataDirectory, string id, string name, string file, int minimum)

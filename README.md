@@ -1,6 +1,6 @@
 # LAN Fibbage
 
-A Timtek Systems lunchtime bluffing game for 3–12 players on the same local network.
+A Timtek Systems bluffing game for 3–12 players per room, on the LAN or behind an HTTPS reverse proxy.
 
 ## Run locally
 
@@ -14,9 +14,10 @@ The build downloads and verifies the pinned SignalR browser client when needed. 
 checkout needs internet access to restore dependencies, but building and running the game
 do not require Node.js or npm.
 
-Open `http://localhost:5080` on the host computer and join the lobby. Use
-**Copy join link** to share the address with other players, or **Copy for Teams** to
-paste a formatted invitation with the link.
+Open `http://localhost:5080` and select **Create game**, then join the lobby. Share
+the room using **Copy join link** or **Copy for Teams**. Players can open the link
+directly or enter its room code under **Join game**. Anyone with the invite can join an
+open lobby, so share it only with your group.
 
 The QR code is off by default. To enable it, set `Invitations:ShowQrCode` to `true`
 in `src\Timtek.Fibbage.Web\appsettings.json` (or in `appsettings.json` beside the
@@ -50,9 +51,12 @@ The lobby shows a countdown. If fewer than three players are connected when it e
 the lobby stays open and the host can reschedule or start manually when enough players
 join. The host can replace or cancel a scheduled start, or start early.
 
-Use separate browser profiles to try multiple seats locally; tabs in the same profile
-share a seat. Keep using the same address and browser profile to reconnect. Restarting
-the process clears the schedule and ends any game in progress.
+Different rooms can play at the same time. **Play again with this group** reopens the
+same room with its connected players; **Create game** starts a fresh lobby. Tabs in the
+same browser profile share one seat per room. Reconnect using the same room link and
+browser profile. Unoccupied rooms expire after 30 minutes, or 30 minutes after their
+scheduled start if one is pending. The server supports up to 128 rooms and accepts up
+to 20 creation requests per minute across the site.
 
 ## Build and verify
 
@@ -70,8 +74,9 @@ For just the host-handoff spec:
 For a filtered run, NCrunch returns `TestsNotRun` (exit code `5`) because the other
 specs were skipped. Check the selected result in `NCrunchResults\TestResultsInNUnitFormat.xml`.
 
-The optional smoke test starts its own loopback server and plays a full one-round game
-through SignalR, with the real countdowns. After a Debug build, use Node.js 24 and npm:
+The optional smoke test starts its own loopback server, checks isolation between
+concurrent rooms, and plays a full one-round game through SignalR with real countdowns.
+After a Debug build, use Node.js 24 and npm:
 
 ```powershell
 npm ci --prefix .\src\Timtek.Fibbage.Web
@@ -94,11 +99,33 @@ so the VPS and Watchtower can pull it without credentials.
 Put `deploy/docker-compose.yaml` in `~/docker/fibbage/` on the VPS, then run
 `docker compose up -d` from that directory. The service listens on the VPS's
 `127.0.0.1:5080` for private access or a local reverse proxy. If using a reverse proxy,
-forward WebSocket upgrades for SignalR.
+preserve the public `Host`, forward `X-Forwarded-Proto`, and enable WebSocket upgrades
+for SignalR. When the proxy reaches Fibbage over a Docker network, set
+`ReverseProxy__KnownNetwork` on the Fibbage service to the trusted proxy network's
+CIDR so generated invites use HTTPS and the browser seat cookie is marked secure.
+For Nginx Proxy Manager on the `proxy` network, look up the subnet with
+`docker network inspect proxy`. Trust only a network whose peers can set forwarding
+headers on your behalf; local loopback proxies are already trusted.
+
+To force invites and QR codes to use your public hostname, set
+`Invitations:PublicOrigin` in `appsettings.json` or add this under the Fibbage
+service in `docker-compose.yaml`:
+
+```yaml
+environment:
+  Invitations__PublicOrigin: "https://fibbage.example.com"
+```
+
+Use the same hostname as the Nginx Proxy Manager Proxy Host. Include the public
+scheme and, if nonstandard, port; omit the path. Apply Compose changes with
+`docker compose up -d`. This setting changes generated invitations only: NPM
+still forwards to `http://fibbage:5080`, and trusted forwarding still controls the
+secure seat cookie. Leave it unset to keep automatic request/LAN address selection.
 
 Use the existing Watchtower instance, with Fibbage included in any container or scope
 filters. Watchtower pulls `latest` and replaces the container on its next scheduled
-check, not immediately on push. The restart clears the in-memory game and any scheduled start.
+check, not immediately on push. The restart ends all in-memory games and invalidates
+their room invites and scheduled starts.
 
 ## Development cost log
 
@@ -129,3 +156,5 @@ depending on the exchange rate.
 | 2026-12-05 | Added GHCR container publishing and a Watchtower-enabled Compose definition. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Enabled manual runs of the container publishing workflow on `main`. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Made the container smoke test tolerate startup resets and report failed container state. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Added independent invite-only game rooms with isolated SignalR traffic and room expiry. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Added a configurable public origin for invitations behind a reverse proxy. | Pending | 131.99 | Pending | $1.32 |

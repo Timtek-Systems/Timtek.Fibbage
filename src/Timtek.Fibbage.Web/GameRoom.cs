@@ -1,13 +1,30 @@
-using Microsoft.AspNetCore.SignalR;
 using Timtek.Fibbage.Game;
 
 namespace Timtek.Fibbage.Web;
 
-internal sealed class GameRoom(GameEngine engine, IHubContext<GameHub, IGameClient> hub)
+internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, TimeProvider timeProvider, Func<Guid, Task> notify)
 {
+    private const int ConnectionCapacity = 48;
     private readonly object gate = new();
     private readonly Dictionary<Guid, HashSet<string>> connections = [];
     private GameState state = new();
+    private int connectionCount;
+    private DateTime emptySince = createdAt;
+    private bool expired;
+
+    internal Guid Id { get; } = id;
+
+    internal bool TryExpire(DateTime now, TimeSpan timeout)
+    {
+        lock (gate)
+        {
+            var idleFrom = state.ScheduledStart is { } schedule && schedule.StartsAtUtc > emptySince
+                ? schedule.StartsAtUtc
+                : emptySince;
+            expired |= connectionCount == 0 && now - idleFrom >= timeout;
+            return expired;
+        }
+    }
 
     internal GameView View(Guid session)
     {
@@ -23,40 +40,66 @@ internal sealed class GameRoom(GameEngine engine, IHubContext<GameHub, IGameClie
         string? error;
         lock (gate)
         {
+            if (expired)
+            {
+                return "This game room has expired.";
+            }
+
             (changed, error) = Apply(action);
         }
 
         if (changed)
         {
-            await hub.Clients.All.StateChanged();
+            await notify(Id);
         }
 
         return error;
     }
 
-    internal async Task SetConnectionAsync(Guid session, string connectionId, bool connected)
+    internal async Task<bool> SetConnectionAsync(Guid session, string connectionId, bool connected)
     {
         bool changed;
         lock (gate)
         {
             if (connected)
             {
+                if (expired || connectionCount >= ConnectionCapacity)
+                {
+                    return false;
+                }
+
                 if (!connections.TryGetValue(session, out var ids))
                 {
                     ids = [];
                     connections.Add(session, ids);
                 }
 
-                if (!ids.Add(connectionId) || ids.Count > 1)
+                if (!ids.Add(connectionId))
                 {
-                    return;
+                    return true;
+                }
+
+                connectionCount++;
+                if (ids.Count > 1)
+                {
+                    return true;
                 }
             }
             else
             {
-                if (!connections.TryGetValue(session, out var ids) || !ids.Remove(connectionId) || ids.Count > 0)
+                if (!connections.TryGetValue(session, out var ids) || !ids.Remove(connectionId))
                 {
-                    return;
+                    return true;
+                }
+
+                if (--connectionCount == 0)
+                {
+                    emptySince = timeProvider.GetUtcNow().UtcDateTime;
+                }
+
+                if (ids.Count > 0)
+                {
+                    return true;
                 }
 
                 connections.Remove(session);
@@ -68,14 +111,22 @@ internal sealed class GameRoom(GameEngine engine, IHubContext<GameHub, IGameClie
 
         if (changed)
         {
-            await hub.Clients.All.StateChanged();
+            await notify(Id);
         }
+
+        return true;
     }
 
     private (bool Changed, string? Error) Apply(GameAction action)
     {
         var result = engine.Apply(state, action);
         var changed = !ReferenceEquals(result.State, state);
+        if (connectionCount == 0 && state.ScheduledStart is { } schedule
+            && result.State.ScheduledStartMissed && schedule.StartsAtUtc > emptySince)
+        {
+            emptySince = schedule.StartsAtUtc;
+        }
+
         state = result.State;
         return (changed, result.Error);
     }

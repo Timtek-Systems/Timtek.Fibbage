@@ -2,7 +2,7 @@ using Timtek.Fibbage.Game;
 
 namespace Timtek.Fibbage.Web;
 
-internal sealed class GameClock(GameRoom room, TimeProvider timeProvider) : BackgroundService
+internal sealed class GameClock(GameRooms rooms, TimeProvider timeProvider) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -10,7 +10,8 @@ internal sealed class GameClock(GameRoom room, TimeProvider timeProvider) : Back
         var tick = new Tick();
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            await room.ApplyAsync(tick);
+            var activeRooms = rooms.GetActiveRooms();
+            await Task.WhenAll(activeRooms.Select(room => room.ApplyAsync(tick)));
         }
     }
 }

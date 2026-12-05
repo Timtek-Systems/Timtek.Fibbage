@@ -11,116 +11,115 @@ public interface IGameClient
 }
 
 /// <summary>Translates authenticated browser-seat actions into game engine commands.</summary>
-internal sealed class GameHub : Hub<IGameClient>
+internal sealed class GameHub(GameRooms rooms) : Hub<IGameClient>
 {
-    private readonly GameRoom room;
+    private static readonly object connectionKey = new();
+    private sealed record RoomConnection(GameRoom Room, Guid Session);
+    private RoomConnection Membership => Context.Items.TryGetValue(connectionKey, out var value) && value is RoomConnection connection
+        ? connection
+        : throw new HubException("Open a game room before connecting.");
+    private Guid Session => Membership.Session;
+    private GameRoom Room => Membership.Room;
 
-    /// <summary>Creates a hub for the single room hosted by this process.</summary>
-    public GameHub(GameRoom room) => this.room = room;
-
-    private Guid Session
+    /// <inheritdoc />
+    public override async Task OnConnectedAsync()
     {
-        get
+        var httpContext = Context.GetHttpContext();
+        var session = BrowserSession.Read(httpContext);
+        var roomId = httpContext?.GetRouteValue("roomId") as string;
+        if (session is not Guid id || !Guid.TryParse(roomId, out var code) || rooms.Find(code) is not { } room)
         {
-            var httpContext = Context.GetHttpContext();
-            return BrowserSession.Read(httpContext) ?? throw new HubException("Open the start page before connecting.");
+            throw new HubException("This game room is unavailable. Open a valid invite to join.");
+        }
+
+        Context.Items[connectionKey] = new RoomConnection(room, id);
+        var group = room.Id.ToString("N");
+        await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+        if (!await room.SetConnectionAsync(id, Context.ConnectionId, connected: true))
+        {
+            throw new HubException("This game room is full or has expired.");
         }
     }
 
     /// <inheritdoc />
-    public override Task OnConnectedAsync()
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        var httpContext = Context.GetHttpContext();
-        var session = BrowserSession.Read(httpContext);
-        if (session is not Guid id)
+        if (Context.Items.TryGetValue(connectionKey, out var value) && value is RoomConnection connection)
         {
-            Context.Abort();
-            return Task.CompletedTask;
+            await connection.Room.SetConnectionAsync(connection.Session, Context.ConnectionId, connected: false);
         }
-
-        return room.SetConnectionAsync(id, Context.ConnectionId, connected: true);
-    }
-
-    /// <inheritdoc />
-    public override Task OnDisconnectedAsync(Exception? exception)
-    {
-        var httpContext = Context.GetHttpContext();
-        var session = BrowserSession.Read(httpContext);
-        return session is Guid id
-            ? room.SetConnectionAsync(id, Context.ConnectionId, connected: false)
-            : Task.CompletedTask;
     }
 
     /// <summary>Returns the connected browser's view of the room.</summary>
-    public GameView GetState() => room.View(Session);
+    public GameView GetState() => Room.View(Session);
 
     /// <summary>Claims a lobby seat using the browser's session.</summary>
     public Task<string?> Join(string? name)
     {
         var action = new Join(Session, name);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Updates the lobby readiness indicator.</summary>
     public Task<string?> SetReady(bool ready)
     {
         var action = new SetReady(Session, ready);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Requests that the host change the lobby's round count.</summary>
     public Task<string?> SetRounds(int rounds)
     {
         var action = new SetRounds(Session, rounds);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Requests that the host enable or disable a lobby question pack.</summary>
     public Task<string?> SetPackEnabled(string? packId, bool enabled)
     {
         var action = new SetPackEnabled(Session, packId, enabled);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Requests that the host start the game.</summary>
     public Task<string?> Start()
     {
         var action = new Start(Session);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Requests a future start.</summary>
     public Task<string?> ScheduleStart(DateTimeOffset startsAt)
     {
         var action = new ScheduleStart(Session, startsAt);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Requests that the host cancel the pending start.</summary>
     public Task<string?> CancelScheduledStart()
     {
         var action = new CancelScheduledStart(Session);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Sends a bluff tagged with the displayed round number.</summary>
     public Task<string?> SubmitBluff(int round, string? text)
     {
         var action = new SubmitBluff(Session, round, text);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Sends an answer choice tagged with the displayed round number.</summary>
     public Task<string?> CastVote(int round, Guid answerId)
     {
         var action = new CastVote(Session, round, answerId);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 
     /// <summary>Requests that the host return the room to the lobby.</summary>
     public Task<string?> Reset()
     {
         var action = new Reset(Session);
-        return room.ApplyAsync(action);
+        return Room.ApplyAsync(action);
     }
 }
