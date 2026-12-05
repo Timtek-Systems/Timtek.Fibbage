@@ -105,3 +105,6 @@ depending on the exchange rate.
 | 2026-12-03 | Added four themed question packs and host controls to select packs before each game. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Made the lobby and Teams invite QR code opt-in through server configuration. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Split the scheduled-start round-count spec into independent assertions. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Made the game layout responsive, with scores alongside gameplay on wide screens. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Removed the redundant header label and moved the logo closer to the title. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Changed the web page title to Timtek Fibbage. | Pending | 131.99 | Pending | $1.32 |

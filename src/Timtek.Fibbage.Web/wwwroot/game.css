@@ -6,36 +6,39 @@
     --blue: #0066cc;
     --purple: #9966cc;
     --border: #c8c8c8;
+    --page-gutter: clamp(1rem, 2vw, 3rem);
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; }
-h1, h2, button, .brand { font-weight: 600; }
+h1, h2, button { font-weight: 600; }
 h2 { margin: 0 0 .65rem; }
 p { margin: .45rem 0; }
 
 .masthead {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
     border-bottom: .35rem solid transparent;
     border-image: linear-gradient(90deg, var(--blue), var(--purple)) 1;
     color: white;
     background: #17223b;
-    padding: 1.25rem max(1rem, calc((100% - 44rem) / 2)) 1.7rem;
+    padding: 1rem var(--page-gutter);
 }
 
-.masthead h1 { font-size: clamp(2.4rem, 8vw, 4rem); line-height: 1; margin: .25em 0; }
-.brand { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
-.brand img { display: block; height: auto; }
+.masthead h1 { font-size: clamp(2rem, 5vw, 2.75rem); line-height: 1; margin: .15em 0; }
+.masthead-intro p { margin: 0; }
+.masthead-logo { flex: none; height: auto; }
 .eyebrow { font-size: .85rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
-.build-version { max-width: 46rem; margin: 0 auto; padding: 0 1rem 1rem; color: #445273; font-size: .85rem; overflow-wrap: anywhere; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; padding: 1rem var(--page-gutter); }
+.build-version { padding: 0 var(--page-gutter) 1rem; color: #445273; font-size: .85rem; overflow-wrap: anywhere; }
 
 section {
     background: white;
     border: 1px solid var(--border);
     border-radius: .65rem;
-    margin-bottom: 1rem;
-    padding: clamp(1rem, 4vw, 1.5rem);
+    padding: clamp(1rem, 2vw, 1.5rem);
 }
 
 form { display: grid; gap: .65rem; grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-top: 1rem; }
@@ -51,7 +54,7 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
 #invite-qr { display: grid; justify-items: center; gap: .35rem; max-width: 100%; margin: .5rem 0 .75rem; }
 #invite-qr-image { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
 #invite-teams { display: block; margin-bottom: .75rem; }
-#question-packs { margin: 1rem 0 0; border: 1px solid var(--border); border-radius: .4rem; }
+#question-packs { min-inline-size: 0; margin: 1rem 0 0; border: 1px solid var(--border); border-radius: .4rem; }
 #question-packs legend { font-weight: 600; }
 #pack-options { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
 #pack-options label { display: flex; align-items: center; gap: .4rem; min-height: 2rem; font-weight: 400; }
@@ -89,15 +92,75 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
     padding: .2rem .5rem;
 }
 
-#prompt { overflow-wrap: anywhere; font-size: clamp(1.25rem, 5vw, 1.75rem); margin: .4rem 0 1rem; }
+#prompt { overflow-wrap: anywhere; font-size: clamp(1.25rem, 5vw, 1.75rem); line-height: 1.25; margin: .4rem 0 1rem; }
+#explanation { overflow-wrap: anywhere; }
 ol, ul { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
 li { margin-block: .4rem; }
 li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
 #answers button { text-transform: uppercase; }
 li small { display: block; color: #445273; }
 .truth { font-weight: 600; color: #165532; }
-#error { color: #821f33; background: #ffeff2; border-radius: .4rem; padding: .75rem; margin-bottom: 1rem; }
+#error { color: #821f33; background: #ffeff2; border-radius: .4rem; padding: .75rem; }
 
 @media (max-width: 30rem) {
     form { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 40rem) {
+    #answers, #choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: .5rem 1.5rem;
+        line-height: 1.25;
+    }
+
+    #answers li, #choices li { margin-block: 0; }
+}
+
+@media (min-width: 64rem) {
+    main { grid-template-columns: minmax(0, 1fr) clamp(19rem, 30%, 30rem); }
+    main > * { grid-column: 1 / -1; }
+    #join, #lobby, #round { grid-column: 1; }
+    main:has(> :is(#join, #lobby, #round):not([hidden])) > #standings,
+    main:has(> #join:not([hidden])):not(:has(> #standings:not([hidden]))) > #rules {
+        grid-column: 2;
+    }
+
+    #standings { container-type: inline-size; }
+    #players { line-height: 1.25; }
+    #players li { margin-block: .3rem; }
+    #rules > :is(p, ol) { max-inline-size: 80ch; }
+    .round-header > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; }
+}
+
+@container (min-width: 44rem) {
+    #players {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+        align-items: start;
+        gap: .5rem 2rem;
+    }
+
+    #players li { margin-block: 0; }
+}
+
+@media (min-width: 85rem) {
+    #answers, #choices {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-block: 0 .5rem;
+    }
+}
+
+@media (min-width: 100rem) {
+    .round-results:has(> #choices:not([hidden])) {
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 3fr);
+        align-items: start;
+        column-gap: 1.5rem;
+    }
+
+    .round-results:has(> #choices:not([hidden])) :is(#answers, #choices) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
