@@ -2,6 +2,8 @@
 
 A Timtek Systems bluffing game for 3–12 players per room, on the LAN or behind an HTTPS reverse proxy.
 
+See the [release notes](RELEASE_NOTES.md) for changes in each version.
+
 ## Run locally
 
 Install the .NET 11 SDK. From the repository root in PowerShell:
@@ -158,3 +160,4 @@ depending on the exchange rate.
 | 2026-12-05 | Made the container smoke test tolerate startup resets and report failed container state. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Added independent invite-only game rooms with isolated SignalR traffic and room expiry. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Added a configurable public origin for invitations behind a reverse proxy. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Documented the published 0.2.3 and upcoming 0.3.0 releases. | Pending | 131.99 | Pending | $1.32 |
