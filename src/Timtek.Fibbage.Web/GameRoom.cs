@@ -34,6 +34,22 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
         }
     }
 
+    internal OperatorRoomSummary? GetOperatorSummary()
+    {
+        lock (gate)
+        {
+            return expired ? null : OperatorGameView.Summarize(Id, state);
+        }
+    }
+
+    internal OperatorGameView? GetOperatorView()
+    {
+        lock (gate)
+        {
+            return expired ? null : OperatorGameView.Observe(Id, state);
+        }
+    }
+
     internal async Task<string?> ApplyAsync(GameAction action)
     {
         bool changed;

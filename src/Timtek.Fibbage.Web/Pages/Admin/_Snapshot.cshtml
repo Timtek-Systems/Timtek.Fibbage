@@ -1,0 +1,125 @@
+@using Timtek.Fibbage.Game
+@using Timtek.Fibbage.Web.Pages.Admin
+@model GamesModel
+<div data-snapshot-utc="@Model.SnapshotUtc.ToString("O")">
+@if (Model.Observation is { } view)
+{
+    var room = view.Room;
+    <div class="operator-observer">
+        <section aria-labelledby="phase" id="round" data-phase="@room.Phase">
+            <div class="round-header">
+                <div>
+                    <p class="eyebrow">Room @(room.Id.ToString("N")[..8])</p>
+                    <h2 id="phase">@GamesModel.Stage(room)</h2>
+                </div>
+                @if (room.DeadlineUtc is { } deadline)
+                {
+                    <time id="timer" role="timer" aria-label="Time remaining" datetime="@deadline.ToString("O")" data-countdown>—</time>
+                }
+            </div>
+            <p>Host: @(room.Host ?? "None") &middot; @room.OnlinePlayers / @room.TotalPlayers players online</p>
+            @if (room.StartsAtUtc is { } start)
+            {
+                <p>Scheduled start: <time datetime="@start.ToString("O")" data-local-time>@start.ToString("u")</time></p>
+            }
+            @if (view.Prompt is { } prompt)
+            {
+                <p class="eyebrow">Round @room.RoundNumber / @room.TotalRounds &middot; @view.Category</p>
+                <p id="prompt">@prompt</p>
+                <h3>Submitted bluffs</h3>
+                @if (view.Bluffs.IsEmpty)
+                {
+                    <p>No bluffs submitted.</p>
+                }
+                else
+                {
+                    <ul>
+                    @foreach (var bluff in view.Bluffs)
+                    {
+                        <li><strong>@bluff.Author:</strong> @bluff.Text</li>
+                    }
+                    </ul>
+                }
+                @if (view.Truth is { } truth)
+                {
+                    <p class="truth">Correct answer: @truth</p>
+                    <p id="explanation">@view.Explanation</p>
+                }
+            }
+        </section>
+        <section aria-labelledby="operator-scores">
+            <h2 id="operator-scores">@(room.Phase == GamePhase.Finished ? "Final scores" : "Scores")</h2>
+            @if (view.Scores.IsEmpty)
+            {
+                <p>No players have joined.</p>
+            }
+            else
+            {
+                <ol>
+                @foreach (var score in view.Scores)
+                {
+                    <li>
+                        <strong>@score.Name</strong> &mdash; @score.Total pts
+                        @if (score.RoundPoints is { } points)
+                        {
+                            <small>+@points this round</small>
+                        }
+                        @if (!score.Online)
+                        {
+                            <small>Offline</small>
+                        }
+                    </li>
+                }
+                </ol>
+            }
+        </section>
+    </div>
+}
+else
+{
+    <section aria-labelledby="operator-rooms">
+        <h2 id="operator-rooms">Rooms (@Model.Rooms.Length)</h2>
+        @if (Model.Rooms.Length == 0)
+        {
+            <p>No game rooms.</p>
+        }
+        else
+        {
+            <div class="operator-table" tabindex="0" role="region" aria-labelledby="operator-rooms">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Room</th><th scope="col">Host</th><th scope="col">Stage</th><th scope="col">Round</th><th scope="col">Players online</th><th scope="col">Timing</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var room in Model.Rooms)
+                        {
+                            var id = room.Id.ToString("N");
+                            <tr>
+                                <th scope="row"><a href="@Url.Page("/Admin/Games", values: new { roomId = id })" aria-label="Observe room @(id[..8])">@(id[..8])</a></th>
+                                <td>@(room.Host ?? "—")</td>
+                                <td>@GamesModel.Stage(room)</td>
+                                <td>@(room.RoundNumber > 0 ? $"{room.RoundNumber} / {room.TotalRounds}" : "—")</td>
+                                <td>@room.OnlinePlayers / @room.TotalPlayers</td>
+                                <td>
+                                    @if (room.DeadlineUtc is { } deadline)
+                                    {
+                                        <time datetime="@deadline.ToString("O")" data-countdown>—</time>
+                                    }
+                                    else if (room.StartsAtUtc is { } start)
+                                    {
+                                        <text>Starts </text><time datetime="@start.ToString("O")" data-local-time>@start.ToString("u")</time>
+                                    }
+                                    else
+                                    {
+                                        <text>—</text>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+</div>
