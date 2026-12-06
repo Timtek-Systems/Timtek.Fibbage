@@ -6,7 +6,11 @@ namespace Timtek.Fibbage.Game;
 public enum GamePhase { Lobby, Question, Writing, Voting, Reveal, Intermission, Finished }
 
 /// <summary>A question bank entry, including data withheld until the reveal.</summary>
-public sealed record Question(string Category, string Prompt, string CorrectAnswer, string Explanation);
+public sealed record Question(string Category, string Prompt, string CorrectAnswer, string Explanation)
+{
+    /// <summary>Other answers that are correct for this question but are not shown in voting.</summary>
+    public ImmutableArray<string> AlternateAnswers { get; init; } = [];
+}
 
 /// <summary>A named collection of questions the host can enable for a game.</summary>
 public sealed record QuestionPack(string Id, string Name, ImmutableArray<Question> Questions);

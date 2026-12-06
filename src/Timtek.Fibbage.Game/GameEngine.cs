@@ -327,7 +327,8 @@ public sealed class GameEngine
             return new GameResult(state, "Enter a bluff between 1 and 100 characters.");
         }
 
-        if (round.Answers.Any(answer => SameText(answer.Text, text)))
+        if (round.Answers.Any(answer => SameText(answer.Text, text))
+            || round.Question.AlternateAnswers.Any(answer => SameText(answer?.Trim(), text)))
         {
             return new GameResult(state, "That answer is unavailable. Try a different bluff.");
         }
@@ -494,6 +495,6 @@ public sealed class GameEngine
     private static bool IsValidText([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value, int maxLength) =>
         value is { Length: > 0 } && value.Length <= maxLength && !value.Any(char.IsControl);
 
-    private static bool SameText(string first, string second) =>
+    private static bool SameText(string? first, string second) =>
         StringComparer.OrdinalIgnoreCase.Equals(first, second);
 }

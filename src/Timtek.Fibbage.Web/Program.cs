@@ -56,7 +56,10 @@ QuestionPack[] packs =
     await LoadPackAsync(dataDirectory, "harry-potter", "Harry Potter", "harry-potter.json", 100),
     await LoadPackAsync(dataDirectory, "dune", "Dune", "dune.json", 100),
     await LoadPackAsync(dataDirectory, "star-wars", "Star Wars", "star-wars.json", 100),
-    await LoadPackAsync(dataDirectory, "star-trek", "Star Trek", "star-trek.json", 100)
+    await LoadPackAsync(dataDirectory, "star-trek", "Star Trek", "star-trek.json", 100),
+    await LoadPackAsync(dataDirectory, "the-simpsons", "The Simpsons", "the-simpsons.json", 100),
+    await LoadPackAsync(dataDirectory, "futurama", "Futurama", "futurama.json", 100),
+    await LoadPackAsync(dataDirectory, "the-avengers", "The Avengers", "the-avengers.json", 100)
 ];
 builder.Services.AddSingleton(services =>
 {
