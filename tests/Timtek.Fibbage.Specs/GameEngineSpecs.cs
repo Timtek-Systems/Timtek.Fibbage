@@ -85,6 +85,16 @@ internal sealed class GameContextBuilder
         return this;
     }
 
+    internal GameContextBuilder SubmitAgainstQuestion(string answer, string prompt, string correctAnswer, params string[] alternateAnswers)
+    {
+        Submit(answer);
+        var question = Question with { Prompt = prompt, CorrectAnswer = correctAnswer, AlternateAnswers = [.. alternateAnswers] };
+        var truth = Truth with { Text = correctAnswer };
+        var round = Round with { Question = question, Answers = [truth, Bluff] };
+        context.State = context.State with { Questions = [question], Round = round };
+        return this;
+    }
+
     internal GameContextBuilder VoteForOwnAnswer()
     {
         SetRound(GamePhase.Voting, GameContext.Now.AddSeconds(1));
@@ -236,6 +246,28 @@ internal class when_a_player_submits_the_truth_as_a_bluff : with_game_context
     Establish context = () => Context = ContextBuilder.Submit("jUPiter").Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It declines_the_submission = () => Context.Result.Error.ShouldNotBeNull();
+}
+
+[Tags("GameEngine")]
+internal class when_a_player_submits_a_shortened_correct_name_as_a_bluff : with_game_context
+{
+    Establish context = () => Context = ContextBuilder
+        .SubmitAgainstQuestion("  jEsSiCa  ", "Who is Paul Atreides's mother?", "Lady Jessica", "Jessica", "Jessica Atreides").Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_use_the_same_retry_message_as_for_a_duplicate_bluff = () =>
+        Context.Result.Error.ShouldEqual("That answer is unavailable. Try a different bluff.");
+    It should_not_add_the_alternate_answer_to_the_voting_choices = () =>
+        Context.Result.State.Round.Answers.ShouldEqual(Context.State.Round.Answers);
+}
+
+[Tags("GameEngine")]
+internal class when_a_player_bluffs_with_another_factually_correct_answer : with_game_context
+{
+    Establish context = () => Context = ContextBuilder
+        .SubmitAgainstQuestion("7", "Name an odd prime smaller than 10.", "3", "5", "7").Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_reject_the_other_correct_answer = () =>
+        Context.Result.Error.ShouldEqual("That answer is unavailable. Try a different bluff.");
 }
 
 [Tags("GameEngine")]

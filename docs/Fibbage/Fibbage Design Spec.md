@@ -409,9 +409,12 @@ Questions chosen specifically because:
 
 ## Prevent Duplicate Answers
 
-The first bluff is accepted. Later duplicates and bluffs that match the truth are
-rejected with the same retry message, without disclosing why. Comparisons ignore
-capitalization and surrounding whitespace.
+The first bluff is accepted. Later duplicates and bluffs that match the truth or a
+listed alternate correct answer are rejected with the same retry message, without
+disclosing why. Comparisons ignore capitalization and surrounding whitespace.
+Question packs may list `alternateAnswers` for spellings, shorter names, or other
+valid answers that the prompt allows. Only `correctAnswer` is shown as a voting
+choice; the game does not infer equivalence from a partial match.
 
 ---
 

@@ -1,5 +1,10 @@
 # Fibbage release notes
 
+## 0.3.1
+
+- Added three optional question packs with at least 100 questions each: The Simpsons, Futurama, and The Avengers (the four MCU Avengers films).
+- Listed alternate correct answers, such as Jessica for Lady Jessica, are no longer accepted as bluffs. Voting still shows a single correct choice.
+
 ## 0.3.0
 
 **Multiple games can run at the same time.** The home page now lets you **Create game** or **Join game** with a room code. Players can also open an invitation link directly. Each room supports 3–12 players and has its own roster, host, question packs, schedule, and scores. Share the invite only with your group: anyone with the link or code can join an open lobby.

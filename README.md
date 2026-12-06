@@ -41,9 +41,9 @@ The game does not need internet access after dependencies are installed.
 The first player to join is host. The host picks a round count and can start manually
 once three players are connected, or choose a future date and time with **Schedule start**.
 Under **Question packs**, the host can enable any combination of General Trivia, Harry
-Potter, Dune, Star Wars, and Star Trek. General Trivia starts enabled; the four themed
-packs each contain 100 questions. To play a single theme, enable it first, then turn off
-General Trivia. At least one pack must stay enabled.
+Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, and The Avengers. General
+Trivia starts enabled; each themed pack has at least 100 questions. To play a single
+theme, enable it first, then turn off General Trivia. At least one pack must stay enabled.
 
 Everyone in the lobby sees the planned round count and enabled packs. The host can
 change either until the game starts without changing the scheduled start time. Each game
@@ -161,3 +161,5 @@ depending on the exchange rate.
 | 2026-12-05 | Added independent invite-only game rooms with isolated SignalR traffic and room expiry. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Added a configurable public origin for invitations behind a reverse proxy. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Documented the published 0.2.3 and upcoming 0.3.0 releases. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-05 | Blocked alternate correct answers as bluffs and reviewed all five question packs for aliases. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-06 | Added question packs for The Simpsons, Futurama, and The Avengers. | Pending | 131.99 | Pending | $1.32 |

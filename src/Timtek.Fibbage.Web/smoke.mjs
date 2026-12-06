@@ -443,7 +443,8 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(lobby.players.length, 3);
         assert.equal(lobby.you, lobby.host);
         assert.deepEqual(lobby.questionPacks.map(({ name, enabled }) => [name, enabled]), [
-            ["General Trivia", true], ["Harry Potter", false], ["Dune", false], ["Star Wars", false], ["Star Trek", false]
+            ["General Trivia", true], ["Harry Potter", false], ["Dune", false], ["Star Wars", false], ["Star Trek", false],
+            ["The Simpsons", false], ["Futurama", false], ["The Avengers", false]
         ]);
         assert.ok(lobby.questionPacks.every(pack => Object.keys(pack).sort().join(",") === "enabled,id,name"));
         assert.ok(await guest.client.invoke("Start"));
