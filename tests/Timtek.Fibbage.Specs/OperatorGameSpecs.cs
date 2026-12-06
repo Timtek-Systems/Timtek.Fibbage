@@ -1,0 +1,105 @@
+using System.Collections.Immutable;
+using Machine.Specifications;
+using Timtek.Fibbage.Game;
+using Timtek.Fibbage.Web;
+
+namespace Timtek.Fibbage.Specs;
+
+internal sealed class OperatorGameContext
+{
+    public Guid RoomId { get; init; }
+    public GameState State { get; init; }
+    public OperatorRoomSummary Summary { get; set; }
+    public OperatorGameView View { get; set; }
+}
+
+internal sealed class OperatorGameContextBuilder
+{
+    private GamePhase phase = GamePhase.Lobby;
+
+    internal OperatorGameContextBuilder InPhase(GamePhase value)
+    {
+        phase = value;
+        return this;
+    }
+
+    internal OperatorGameContext Build()
+    {
+        var host = new Player(Guid.NewGuid(), Guid.NewGuid(), "Host", Score: 500);
+        var guest = new Player(Guid.NewGuid(), Guid.NewGuid(), "Guest", Online: false, Score: 1000);
+        var question = new Question("History", "What happened?", "The truth", "Why it happened");
+        var truth = new Answer(Guid.NewGuid(), question.CorrectAnswer, null);
+        var bluff = new Answer(Guid.NewGuid(), "A bluff", host.Id);
+        ImmutableArray<Answer> answers = phase == GamePhase.Writing ? [bluff] : [truth, bluff];
+        var points = ImmutableDictionary<Guid, int>.Empty.Add(host.Id, 500);
+        var round = phase == GamePhase.Lobby ? null : new Round(question, answers, [], points);
+        var startsAt = new DateTime(2026, 12, 6, 13, 0, 0, DateTimeKind.Utc);
+        var state = new GameState
+        {
+            Phase = phase,
+            HostId = host.Id,
+            Players = [host, guest],
+            ScheduledStart = phase == GamePhase.Lobby ? new ScheduledStart(startsAt) : null,
+            Round = round
+        };
+        return new OperatorGameContext { RoomId = Guid.NewGuid(), State = state };
+    }
+}
+
+internal abstract class with_operator_game_context
+{
+    protected static OperatorGameContext Context;
+    protected static OperatorGameContextBuilder ContextBuilder;
+
+    Establish context = () => ContextBuilder = new OperatorGameContextBuilder();
+
+    Cleanup after = () =>
+    {
+        Context = null;
+        ContextBuilder = null;
+    };
+}
+
+[Subject(typeof(OperatorGameView))]
+[Tags("OperatorDashboard")]
+internal class when_summarizing_a_scheduled_room : with_operator_game_context
+{
+    Establish context = () => Context = ContextBuilder.Build();
+    Because of = () => Context.Summary = OperatorGameView.Summarize(Context.RoomId, Context.State);
+    It should_identify_the_room = () => Context.Summary.Id.ShouldEqual(Context.RoomId);
+    It should_name_the_host = () => Context.Summary.Host.ShouldEqual("Host");
+    It should_count_only_online_players_as_online = () => Context.Summary.OnlinePlayers.ShouldEqual(1);
+    It should_include_offline_players_in_the_total = () => Context.Summary.TotalPlayers.ShouldEqual(2);
+    It should_include_the_scheduled_start = () => Context.Summary.StartsAtUtc.ShouldEqual(Context.State.ScheduledStart.StartsAtUtc);
+}
+
+[Subject(typeof(OperatorGameView))]
+[Tags("OperatorDashboard")]
+internal class when_an_operator_observes_the_writing_phase : with_operator_game_context
+{
+    Establish context = () => Context = ContextBuilder.InPhase(GamePhase.Writing).Build();
+    Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
+    It should_show_the_current_question = () => Context.View.Prompt.ShouldEqual("What happened?");
+    It should_show_the_bluff_and_its_author = () => Context.View.Bluffs.Single().ShouldEqual(new OperatorBluff("Host", "A bluff"));
+    It should_rank_players_by_score = () => Context.View.Scores.First().Name.ShouldEqual("Guest");
+}
+
+[Subject(typeof(OperatorGameView))]
+[Tags("OperatorDashboard")]
+internal class when_an_operator_observes_voting : with_operator_game_context
+{
+    Establish context = () => Context = ContextBuilder.InPhase(GamePhase.Voting).Build();
+    Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
+    It should_not_include_the_truth_among_the_bluffs = () => Context.View.Bluffs.Single().Text.ShouldEqual("A bluff");
+    It should_not_reveal_the_truth_before_voting_closes = () => Context.View.Truth.ShouldBeNull();
+}
+
+[Subject(typeof(OperatorGameView))]
+[Tags("OperatorDashboard")]
+internal class when_an_operator_observes_a_revealed_round : with_operator_game_context
+{
+    Establish context = () => Context = ContextBuilder.InPhase(GamePhase.Reveal).Build();
+    Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
+    It should_show_the_truth = () => Context.View.Truth.ShouldEqual("The truth");
+    It should_show_points_awarded_for_the_round = () => Context.View.Scores.Single(score => score.Name == "Host").RoundPoints.ShouldEqual(500);
+}
