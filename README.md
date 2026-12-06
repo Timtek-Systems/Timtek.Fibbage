@@ -2,11 +2,24 @@
 
 A Timtek Systems bluffing game for 3–12 players per room, on the LAN or behind an HTTPS reverse proxy.
 
+**Trusted office LAN:** You can run Fibbage as-is to play with co-workers on a
+trusted local network. Players do not need accounts; anyone with an invite can
+join an open lobby.
+
+**Public internet:** Fibbage is not secure as a standalone internet-facing
+service. It is designed to run behind an HTTPS reverse proxy such as
+[Nginx Proxy Manager (NPM)](https://nginxproxymanager.com/). Expose the proxy,
+not the Fibbage backend port. See [Deploy with Docker](#deploy-with-docker) for
+proxy configuration.
+
 See the [release notes](RELEASE_NOTES.md) for changes in each version.
 
 ## Run locally
 
-Install the .NET 11 SDK. From the repository root in PowerShell:
+**Prerequisite:** The .NET 11 SDK.
+
+To build and run Fibbage from source, run this command in PowerShell from the
+repository root:
 
 ```powershell
 dotnet run --project .\src\Timtek.Fibbage.Web
@@ -100,9 +113,10 @@ so the VPS and Watchtower can pull it without credentials.
 
 Put `deploy/docker-compose.yaml` in `~/docker/fibbage/` on the VPS, then run
 `docker compose up -d` from that directory. The service listens on the VPS's
-`127.0.0.1:5080` for private access or a local reverse proxy. If using a reverse proxy,
-preserve the public `Host`, forward `X-Forwarded-Proto`, and enable WebSocket upgrades
-for SignalR. When the proxy reaches Fibbage over a Docker network, set
+`127.0.0.1:5080` for private access or a local reverse proxy. For a public
+deployment, keep the backend private and configure the proxy to terminate HTTPS,
+preserve the public `Host`, forward `X-Forwarded-Proto`, and enable WebSocket
+upgrades for SignalR. When the proxy reaches Fibbage over a Docker network, set
 `ReverseProxy__KnownNetwork` on the Fibbage service to the trusted proxy network's
 CIDR so generated invites use HTTPS and the browser seat cookie is marked secure.
 For Nginx Proxy Manager on the `proxy` network, look up the subnet with
@@ -128,6 +142,41 @@ Use the existing Watchtower instance, with Fibbage included in any container or 
 filters. Watchtower pulls `latest` and replaces the container on its next scheduled
 check, not immediately on push. The restart ends all in-memory games and invalidates
 their room invites and scheduled starts.
+
+### Operator dashboard with Nginx Proxy Manager
+
+`/admin/games` lists the current rooms, hosts, stages, rounds, online player counts,
+and timers. Open a room to observe its current question, submitted bluffs, and
+scores without taking a player seat. The observer can see bluffs before players
+can, so do not share the observer screen with players.
+
+The dashboard is off by default. To enable it with Nginx Proxy Manager (NPM)
+2.16.0 or newer, use a current patched release and configure:
+
+1. Generate a random shared key (for example, `openssl rand -hex 32`). Set it as
+   `OperatorDashboard__ProxyKey` in the **Fibbage** container environment and
+   recreate the container. Keep the key out of source control. It is separate
+   from the operator username and password.
+2. In NPM, create an **Access List** with an operator username and password under
+   **Authorization**. Leave **Pass Auth to Host** disabled. On the Fibbage
+   **Proxy Host**, leave the main access list **Publicly Accessible**, enable
+   **Force SSL**, and keep WebSocket support enabled for players.
+3. In **Custom Locations**, add `~* ^/admin(?:/|$)` with the same upstream scheme,
+   host, and port as the public host (no path suffix). Select the operator Access
+   List for that location and put this directive in that location's **Advanced**
+   configuration, substituting the same shared key:
+
+   ```nginx
+   proxy_set_header X-Fibbage-Operator-Key "<64-character hex key>";
+   ```
+
+   Set the header **only** on the protected location. Avoid caching admin
+   responses. NPM manages the credentials without any Docker volume edits.
+4. Check that `/admin/games`, a room's observer URL, and their `?handler=Snapshot`
+   URLs return `401` through NPM without credentials; also check `/Admin/games`.
+   Confirm the operator login works while a regular room invite still opens
+   without credentials. A direct request without the proxy key returns `404`.
+   Keep the Fibbage backend port off the public network.
 
 ## Development cost log
 
@@ -163,3 +212,6 @@ depending on the exchange rate.
 | 2026-12-05 | Documented the published 0.2.3 and upcoming 0.3.0 releases. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-05 | Blocked alternate correct answers as bluffs and reviewed all five question packs for aliases. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-06 | Added question packs for The Simpsons, Futurama, and The Avengers. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-06 | Added an operator dashboard and read-only room observer protected by Nginx Proxy Manager. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-06 | Documented trusted office LAN use and reverse-proxy requirements for public deployment. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-06 | Listed the .NET 11 SDK as a prerequisite for running Fibbage locally. | Pending | 131.99 | Pending | $1.32 |

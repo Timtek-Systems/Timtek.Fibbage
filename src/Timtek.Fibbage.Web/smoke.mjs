@@ -249,9 +249,9 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
 });
 
-async function startApp(t) {
+async function startApp(t, config = {}) {
     const dll = join("bin", "Debug", "net11.0", "Timtek.Fibbage.Web.dll");
-    const app = spawn("dotnet", [dll, "--urls", "http://127.0.0.1:0"]);
+    const app = spawn("dotnet", [dll, "--urls", "http://127.0.0.1:0"], { env: { ...process.env, ...config } });
     t.after(async () => {
         if (app.exitCode === null && app.signalCode === null) {
             const exited = once(app, "exit");
@@ -407,6 +407,84 @@ async function waitForState(browser, matches, description, { readCurrent = true 
 }
 
 const waitForPhase = (browser, phase) => waitForState(browser, state => state.phase === phase, phase);
+
+test("operators can monitor rooms without taking a player seat", { timeout: 45_000 }, async t => {
+    const browsers = [];
+    t.after(async () => { await Promise.all(browsers.map(({ client }) => client.stop())); });
+    const key = "a".repeat(64);
+    const url = await startApp(t, { OperatorDashboard__ProxyKey: key });
+    const scheduledPath = await createRoom(url);
+    const playingPath = await createRoom(url);
+    const dashboard = "/admin/games";
+    const scheduledObserver = `${dashboard}/${scheduledPath.split("/").at(-1)}`;
+    const observer = `${dashboard}/${playingPath.split("/").at(-1)}`;
+    const snapshot = "?handler=Snapshot";
+    for (const path of [dashboard, dashboard + snapshot, observer, observer + snapshot, observer.replace("/admin", "/Admin")]) {
+        const denied = await fetch(url + path);
+        assert.equal(denied.status, 404);
+    }
+
+    async function read(path) {
+        const response = await fetch(url + path, { headers: { "X-Fibbage-Operator-Key": key } });
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get("cache-control"), /no-store/);
+        assert.equal(response.headers.get("set-cookie"), null);
+        const html = await response.text();
+        assert.ok(!html.includes(key));
+        return html;
+    }
+
+    async function joinRoom(path, name) {
+        const browser = await openRoom(url, path);
+        browsers.push(browser);
+        assert.equal(await browser.client.invoke("Join", name), null);
+        return browser;
+    }
+
+    const scheduled = await joinRoom(scheduledPath, "Scheduled host");
+    const startsAt = new Date(Date.now() + 300_000).toISOString();
+    assert.equal(await scheduled.client.invoke("ScheduleStart", startsAt), null);
+    const host = await joinRoom(playingPath, "Host <b>");
+    const guest = await joinRoom(playingPath, "Guest");
+    const third = await joinRoom(playingPath, "Third");
+    assert.equal(await host.client.invoke("SetRounds", 1), null);
+    assert.equal(await host.client.invoke("Start"), null);
+    const writing = await waitForPhase(host, "Writing");
+    const list = await read(dashboard);
+    assert.match(list, /Host &lt;b&gt;/);
+    assert.match(list, /Scheduled host/);
+    assert.ok(list.indexOf(observer) < list.indexOf(scheduledObserver));
+    assert.match(await read(dashboard + snapshot), /Writing bluffs/);
+    const observerPage = await read(observer);
+    assert.match(observerPage, /Observer/);
+    assert.match(observerPage, /href="\/admin\/games">Back to all games/);
+
+    const bluff = "An office chair <script>";
+    assert.equal(await host.client.invoke("SubmitBluff", 1, bluff), null);
+    const observing = await read(observer + snapshot);
+    assert.ok(observing.includes(writing.category));
+    assert.match(observing, /An office chair &lt;script&gt;/);
+    assert.doesNotMatch(observing, /An office chair <script>|<form/);
+    const playerView = await guest.client.invoke("GetState");
+    assert.deepEqual(playerView.answers, []);
+    assert.equal(playerView.players.length, 3);
+
+    const otherBluff = "A spacegoing traffic cone";
+    const thirdBluff = "A submarine in a teacup";
+    assert.equal(await guest.client.invoke("SubmitBluff", 1, otherBluff), null);
+    assert.equal(await third.client.invoke("SubmitBluff", 1, thirdBluff), null);
+    const voting = await waitForPhase(host, "Voting");
+    const truth = voting.answers.find(answer => ![bluff, otherBluff, thirdBluff].includes(answer.text));
+    const hostBluff = voting.answers.find(answer => answer.text === bluff);
+    assert.ok(truth && hostBluff);
+    assert.equal(await host.client.invoke("CastVote", 1, truth.id), null);
+    assert.equal(await guest.client.invoke("CastVote", 1, hostBluff.id), null);
+    assert.equal(await third.client.invoke("CastVote", 1, truth.id), null);
+    await waitForPhase(host, "Reveal");
+    const reveal = await read(observer + snapshot);
+    assert.match(reveal, /Correct answer/);
+    assert.match(reveal, /1500/);
+});
 
 test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {
     const url = await startApp(t);

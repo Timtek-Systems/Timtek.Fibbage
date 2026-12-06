@@ -1,0 +1,23 @@
+@page "/admin/games/{roomId:guid?}"
+@model Timtek.Fibbage.Web.Pages.Admin.GamesModel
+@section Scripts {
+    <script defer src="/operator-dashboard.js"></script>
+}
+<header class="masthead">
+    <img class="masthead-logo" src="/timtek-logo.png" width="56" alt="Timtek Systems logo">
+    <div class="masthead-intro">
+        <p class="eyebrow">Timtek Fibbage</p>
+        <h1>@(Model.Observation is null ? "Game dashboard" : "Room observer")</h1>
+    </div>
+</header>
+<main class="operator-dashboard">
+    @if (Model.Observation is not null)
+    {
+        <nav aria-label="Dashboard"><a href="@Url.Page("/Admin/Games", values: new { roomId = "" })">Back to all games</a></nav>
+        <p class="operator-note">Observer only. Unrevealed bluffs are visible here, so don&rsquo;t share this screen with players.</p>
+    }
+    <p id="operator-status" class="operator-note" role="status">Auto-refreshes every five seconds when JavaScript is enabled.</p>
+    <div id="operator-content">
+        @await Html.PartialAsync("_Snapshot", Model)
+    </div>
+</main>

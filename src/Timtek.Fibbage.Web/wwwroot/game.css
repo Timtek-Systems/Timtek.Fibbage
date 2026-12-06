@@ -102,6 +102,14 @@ li small { display: block; color: #445273; }
 .truth { font-weight: 600; color: #165532; }
 #error { color: #821f33; background: #ffeff2; border-radius: .4rem; padding: .75rem; }
 
+.operator-dashboard .operator-note { margin: 0; }
+.operator-table { overflow-x: auto; }
+.operator-table table { width: 100%; border-collapse: collapse; text-align: start; }
+.operator-table :is(th, td) { border-bottom: 1px solid var(--border); padding: .6rem; text-align: start; }
+.operator-table :is(th, td):not(:nth-child(2)) { white-space: nowrap; }
+.operator-table time { font-variant-numeric: tabular-nums; }
+.operator-observer { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; overflow-wrap: anywhere; }
+
 @media (max-width: 30rem) {
     form { grid-template-columns: minmax(0, 1fr); }
 }
@@ -119,6 +127,7 @@ li small { display: block; color: #445273; }
 }
 
 @media (min-width: 64rem) {
+    .operator-observer { grid-template-columns: minmax(0, 1fr) clamp(19rem, 30%, 30rem); }
     main { grid-template-columns: minmax(0, 1fr) clamp(19rem, 30%, 30rem); }
     main > * { grid-column: 1 / -1; }
     #join, #lobby, #round { grid-column: 1; }
