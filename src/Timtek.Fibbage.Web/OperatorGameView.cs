@@ -18,7 +18,11 @@ internal sealed record OperatorRoomSummary(Guid Id, string? Host, GamePhase Phas
 
 internal sealed record OperatorBluff(string Author, string Text);
 
-internal sealed record OperatorScore(string Name, bool Online, int Total, int? RoundPoints);
+internal sealed record OperatorScore(string Name, bool Online, int Total, int? RoundPoints)
+{
+    internal int? FinalRank { get; init; }
+    internal string? ScoreTieBreak { get; init; }
+}
 
 internal sealed record OperatorGameView(OperatorRoomSummary Room, string? Category, string? Prompt,
     ImmutableArray<OperatorBluff> Bluffs, ImmutableArray<OperatorScore> Scores, string? Truth, string? Explanation)
@@ -41,10 +45,27 @@ internal sealed record OperatorGameView(OperatorRoomSummary Room, string? Catego
                 join player in state.Players on answer.AuthorId equals (Guid?)player.Id
                 select new OperatorBluff(player.Name, answer.Text)];
 
-        ImmutableArray<OperatorScore> scores = [.. state.Players.OrderByDescending(player => player.Score)
-            .Select(player => new OperatorScore(player.Name, player.Online, player.Score,
-                revealed ? round?.Points.GetValueOrDefault(player.Id) : null))];
+        var scores = state.Phase == GamePhase.Finished ? FinalScores(state) : CurrentScores(state, revealed ? round?.Points : null);
         return new OperatorGameView(summary, round?.Question.Category, round?.Question.Prompt, bluffs, scores,
             revealed ? round?.Question.CorrectAnswer : null, revealed ? round?.Question.Explanation : null);
+    }
+
+    private static ImmutableArray<OperatorScore> CurrentScores(GameState state, ImmutableDictionary<Guid, int>? points) =>
+        [.. state.Players.OrderByDescending(player => player.Score)
+            .Select(player => new OperatorScore(player.Name, player.Online, player.Score, points?.GetValueOrDefault(player.Id)))];
+
+    private static ImmutableArray<OperatorScore> FinalScores(GameState state)
+    {
+        var standings = GameEngine.FinalStandings(state.Players);
+        var points = state.Round?.Points;
+        return [.. standings.Select(player =>
+        {
+            var roundPoints = points?.GetValueOrDefault(player.Id);
+            return new OperatorScore(player.Name, player.Online, player.Score, roundPoints)
+            {
+                FinalRank = player.FinalRank,
+                ScoreTieBreak = player.ScoreTieBreak
+            };
+        })];
     }
 }

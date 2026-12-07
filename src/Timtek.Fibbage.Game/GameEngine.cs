@@ -10,9 +10,12 @@ public sealed class GameEngine
     private const int MaximumRounds = 10;
     private const int CorrectVotePoints = 1000;
     private const int FooledPlayerPoints = 500;
+    private static readonly TimeSpan VotingWindow = TimeSpan.FromSeconds(20);
     private readonly TimeProvider timeProvider;
     private readonly Random random;
+    private readonly QuestionHistory questionHistory;
     private readonly ImmutableArray<QuestionPack> packs;
+    private readonly ImmutableDictionary<string, int> packCounts;
     private readonly ImmutableHashSet<string> defaultPackIds;
 
     /// <summary>Initializes the engine with its clock, shuffle source, and question bank.</summary>
@@ -23,10 +26,19 @@ public sealed class GameEngine
 
     /// <summary>Initializes the engine with question packs; the first pack is enabled by default.</summary>
     public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<QuestionPack> packs)
+        : this(timeProvider, random, packs, null)
+    {
+    }
+
+    /// <summary>Initializes the engine with question packs and a persistent question history store.</summary>
+    public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<QuestionPack> packs,
+        IQuestionHistoryStore? questionHistoryStore)
     {
         this.timeProvider = timeProvider;
         this.random = random;
+        questionHistory = new QuestionHistory(random, questionHistoryStore);
         this.packs = [.. packs];
+        packCounts = this.packs.ToImmutableDictionary(pack => pack.Id, pack => pack.Questions.Length);
         defaultPackIds = [this.packs[0].Id];
     }
 
@@ -53,7 +65,7 @@ public sealed class GameEngine
             ScheduleStart schedule => ScheduleGame(current, schedule, now),
             CancelScheduledStart cancel => CancelSchedule(current, cancel),
             SubmitBluff bluff => RecordBluff(current, bluff, now),
-            CastVote vote => RecordVote(current, vote),
+            CastVote vote => RecordVote(current, vote, now),
             Tick => new GameResult(current),
             Reset reset => ResetGame(current, reset),
             null => throw new ArgumentNullException(nameof(action))
@@ -83,28 +95,64 @@ public sealed class GameEngine
             : [];
         var truth = revealed ? round!.Answers.Single(answer => answer.AuthorId is null).Id : (Guid?)null;
 
-        var seats = state.Players.Select(seat => new PlayerView(seat.Id, seat.Name, seat.Online,
-            seat.Ready, seat.Score, seat.Correct, seat.Fooled,
-            revealed ? round!.Points.GetValueOrDefault(seat.Id) : 0,
-            finished ? seat.BestBluff : null, finished ? seat.BestBluffVotes : 0));
-        if (state.Phase != GamePhase.Lobby)
-        {
-            seats = seats.OrderByDescending(seat => seat.Score);
-        }
+        var seats = finished
+            ? FinalStandings(state.Players)
+            : CurrentStandings(state, revealed ? round!.Points : ImmutableDictionary<Guid, int>.Empty);
 
         var playersNeeded = PlayersNeededToStart(state);
         var inLobby = state.Phase == GamePhase.Lobby;
         var totalRounds = inLobby ? GetLobbyRounds(state) : state.Questions.Length;
         var enabledPackIds = GetEnabledPackIds(state);
         return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, totalRounds, playersNeeded,
-            player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, [.. seats], answers,
+            player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, seats, answers,
             choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted)
         {
             ScheduledStart = state.ScheduledStart,
             ScheduledStartMissed = state.ScheduledStartMissed,
             QuestionPacks = inLobby ? [.. packs.Select(pack => new QuestionPackView(
-                pack.Id, pack.Name, enabledPackIds.Contains(pack.Id)))] : []
+                pack.Id, pack.Name, enabledPackIds.Contains(pack.Id)))] : [],
+            QuestionPackCounts = inLobby ? packCounts : ImmutableDictionary<string, int>.Empty
         };
+    }
+
+    /// <summary>Ranks players at the end of a game, breaking score ties by cumulative voting time.</summary>
+    public static ImmutableArray<PlayerView> FinalStandings(ImmutableArray<Player> players)
+    {
+        var standings = ImmutableArray.CreateBuilder<PlayerView>(players.Length);
+        var scoreCounts = players.CountBy(player => player.Score).ToDictionary();
+        var placements = players.OrderByDescending(player => player.Score)
+            .ThenBy(player => player.VoteTimeMilliseconds)
+            .GroupBy(player => (player.Score, player.VoteTimeMilliseconds));
+
+        foreach (var placement in placements)
+        {
+            var rank = standings.Count + 1;
+            var note = scoreCounts[placement.Key.Score] == 1 ? null :
+                placement.Count() > 1 ? "(tied)" :
+                FormattableString.Invariant($"(tie break: {placement.Key.VoteTimeMilliseconds / 1000m:F3} seconds)");
+            var playersAtRank = placement.Select(player => new PlayerView(player.Id, player.Name, player.Online,
+                player.Ready, player.Score, player.Correct, player.Fooled, 0, player.BestBluff, player.BestBluffVotes)
+            {
+                FinalRank = rank,
+                ScoreTieBreak = note
+            });
+            standings.AddRange(playersAtRank);
+        }
+
+        return standings.MoveToImmutable();
+    }
+
+    private static ImmutableArray<PlayerView> CurrentStandings(GameState state, ImmutableDictionary<Guid, int> points)
+    {
+        IEnumerable<Player> players = state.Phase == GamePhase.Lobby
+            ? state.Players
+            : state.Players.OrderByDescending(player => player.Score);
+        return [.. players.Select(player =>
+        {
+            var roundPoints = points.GetValueOrDefault(player.Id);
+            return new PlayerView(player.Id, player.Name, player.Online,
+                player.Ready, player.Score, player.Correct, player.Fooled, roundPoints, null, 0);
+        })];
     }
 
     private static GameResult JoinLobby(GameState state, Join action)
@@ -280,7 +328,7 @@ public sealed class GameEngine
         var enabledPackIds = GetEnabledPackIds(state);
         return packs.Where(pack => enabledPackIds.Contains(pack.Id))
             .SelectMany(pack => pack.Questions)
-            .DistinctBy(question => question.Prompt.Trim(), StringComparer.OrdinalIgnoreCase);
+            .DistinctBy(QuestionHistory.PromptKey, QuestionHistory.PromptComparer);
     }
 
     private int AvailableRounds(GameState state) => GetEnabledQuestions(state).Take(MaximumRounds).Count();
@@ -300,11 +348,8 @@ public sealed class GameEngine
     private GameState StartRounds(GameState state, DateTime now)
     {
         var rounds = GetLobbyRounds(state);
-        var shuffled = GetEnabledQuestions(state).ToArray();
-        random.Shuffle(shuffled);
-        var selected = shuffled.Take(rounds);
-        var starting = state with { Questions = [.. selected], ScheduledStart = null, ScheduledStartMissed = false };
-        return BeginRound(starting, now);
+        var starting = state with { ScheduledStart = null, ScheduledStartMissed = false };
+        return BeginRound(starting, now, rounds);
     }
 
     private GameResult RecordBluff(GameState state, SubmitBluff action, DateTime now)
@@ -341,10 +386,11 @@ public sealed class GameEngine
         return new GameResult(next);
     }
 
-    private static GameResult RecordVote(GameState state, CastVote action)
+    private static GameResult RecordVote(GameState state, CastVote action, DateTime now)
     {
         var player = FindPlayer(state, action.Session);
-        if (state.Phase != GamePhase.Voting || state.RoundNumber != action.RoundNumber || player is not { Online: true })
+        if (state.Phase != GamePhase.Voting || state.DeadlineUtc is not { } deadline
+            || state.RoundNumber != action.RoundNumber || player is not { Online: true })
         {
             return new GameResult(state, "Voting is not open for that round.");
         }
@@ -362,7 +408,14 @@ public sealed class GameEngine
         }
 
         var vote = new Vote(player.Id, choice.Id);
-        return new GameResult(state with { Round = round with { Votes = round.Votes.Add(vote) } });
+        var elapsed = VotingWindow - (deadline - now);
+        var elapsedMilliseconds = Math.Max(0, elapsed.Ticks / TimeSpan.TicksPerMillisecond);
+        var updated = player with { VoteTimeMilliseconds = player.VoteTimeMilliseconds + elapsedMilliseconds };
+        return new GameResult(state with
+        {
+            Players = state.Players.Replace(player, updated),
+            Round = round with { Votes = round.Votes.Add(vote) }
+        });
     }
 
     private static GameResult ResetGame(GameState state, Reset action)
@@ -374,7 +427,8 @@ public sealed class GameEngine
 
         var players = state.Players.Where(player => player.Online).Select(player => player with
         {
-            Ready = false, Score = 0, Correct = 0, Fooled = 0, BestBluff = null, BestBluffVotes = 0
+            Ready = false, Score = 0, Correct = 0, Fooled = 0, BestBluff = null, BestBluffVotes = 0,
+            VoteTimeMilliseconds = 0
         });
         return new GameResult(new GameState
         {
@@ -402,7 +456,7 @@ public sealed class GameEngine
             GamePhase.Reveal when state.RoundNumber == state.Questions.Length =>
                 state with { Phase = GamePhase.Finished, DeadlineUtc = null },
             GamePhase.Reveal => state with { Phase = GamePhase.Intermission, DeadlineUtc = now.AddSeconds(5) },
-            GamePhase.Intermission => BeginRound(state, now),
+            GamePhase.Intermission => BeginRound(state, now, state.Questions.Length),
             _ => state
         };
     }
@@ -419,15 +473,19 @@ public sealed class GameEngine
             : state with { ScheduledStart = null, ScheduledStartMissed = true };
     }
 
-    private static GameState BeginRound(GameState state, DateTime now)
+    private GameState BeginRound(GameState state, DateTime now, int totalRounds)
     {
-        var question = state.Questions[state.RoundNumber];
+        var shown = state.Questions.Slice(0, state.RoundNumber);
+        var eligible = GetEnabledQuestions(state);
+        var questions = questionHistory.PlanNextRound(shown, eligible, totalRounds);
+        var question = questions[state.RoundNumber];
         var correct = new Answer(Guid.NewGuid(), question.CorrectAnswer, null);
         return state with
         {
             Phase = GamePhase.Question,
             DeadlineUtc = now.AddSeconds(5),
             RoundNumber = state.RoundNumber + 1,
+            Questions = questions,
             Round = new Round(question, [correct], [], ImmutableDictionary<Guid, int>.Empty)
         };
     }
@@ -440,7 +498,7 @@ public sealed class GameEngine
         return state with
         {
             Phase = GamePhase.Voting,
-            DeadlineUtc = now.AddSeconds(20),
+            DeadlineUtc = now.Add(VotingWindow),
             Round = round with { Answers = [.. answers] }
         };
     }
@@ -450,9 +508,10 @@ public sealed class GameEngine
         var round = state.Round!;
         var answersByAuthor = round.Answers.Where(answer => answer.AuthorId is not null)
             .ToDictionary(answer => answer.AuthorId!.Value);
-        var votesByPlayer = round.Votes.ToDictionary(vote => vote.PlayerId, vote => vote.AnswerId);
+        var votesByPlayer = round.Votes.ToDictionary(vote => vote.PlayerId);
         var voteCounts = round.Votes.CountBy(vote => vote.AnswerId).ToDictionary();
         var truth = round.Answers.Single(answer => answer.AuthorId is null);
+        var votingWindowMilliseconds = VotingWindow.Ticks / TimeSpan.TicksPerMillisecond;
         var points = ImmutableDictionary.CreateBuilder<Guid, int>();
         var players = state.Players.ToBuilder();
         for (var index = 0; index < players.Count; index++)
@@ -460,7 +519,8 @@ public sealed class GameEngine
             var player = players[index];
             var bluff = answersByAuthor.GetValueOrDefault(player.Id);
             var fooled = bluff is null ? 0 : voteCounts.GetValueOrDefault(bluff.Id);
-            var correct = votesByPlayer.GetValueOrDefault(player.Id) == truth.Id;
+            var vote = votesByPlayer.GetValueOrDefault(player.Id);
+            var correct = vote?.AnswerId == truth.Id;
             var earned = (correct ? CorrectVotePoints : 0) + fooled * FooledPlayerPoints;
             var newBest = fooled > player.BestBluffVotes;
             points[player.Id] = earned;
@@ -470,7 +530,8 @@ public sealed class GameEngine
                 Correct = player.Correct + (correct ? 1 : 0),
                 Fooled = player.Fooled + fooled,
                 BestBluffVotes = newBest ? fooled : player.BestBluffVotes,
-                BestBluff = newBest ? bluff!.Text : player.BestBluff
+                BestBluff = newBest ? bluff!.Text : player.BestBluff,
+                VoteTimeMilliseconds = player.VoteTimeMilliseconds + (vote is null ? votingWindowMilliseconds : 0)
             };
         }
 

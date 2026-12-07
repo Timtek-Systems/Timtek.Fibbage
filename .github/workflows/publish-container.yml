@@ -41,14 +41,15 @@ jobs:
         run: |
           docker buildx build --file Dockerfile --platform linux/amd64 --load \
             --tag fibbage-ci "$RUNNER_TEMP/fibbage"
-          docker run --detach --name fibbage-ci --publish 127.0.0.1:5080:5080 fibbage-ci
+          docker run --detach --name fibbage-ci --publish 127.0.0.1:5080:5080 \
+            --mount type=volume,target=/var/lib/fibbage fibbage-ci
           cleanup() {
             local status=$?
             if (( status != 0 )); then
               docker inspect --format '{{json .State}}' fibbage-ci || true
               docker logs fibbage-ci || true
             fi
-            if ! docker rm --force fibbage-ci; then
+            if ! docker rm --force --volumes fibbage-ci; then
               echo "::error::Could not remove the smoke-test container."
               if (( status == 0 )); then
                 status=1
@@ -62,6 +63,7 @@ jobs:
             --output /dev/null http://127.0.0.1:5080/
           curl --fail --silent --show-error --max-time 5 \
             --output /dev/null http://127.0.0.1:5080/vendor/signalr.js
+          docker exec fibbage-ci test -w /var/lib/fibbage/history
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:

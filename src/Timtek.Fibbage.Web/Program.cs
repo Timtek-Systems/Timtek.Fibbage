@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -63,11 +64,14 @@ QuestionPack[] packs =
     await LoadPackAsync(dataDirectory, "futurama", "Futurama", "futurama.json", 100),
     await LoadPackAsync(dataDirectory, "the-avengers", "The Avengers", "the-avengers.json", 100)
 ];
+var historyDirectory = Path.GetFullPath(builder.Configuration["QuestionHistory:Directory"] ?? "App_Data",
+    builder.Environment.ContentRootPath);
 builder.Services.AddSingleton(services =>
 {
     var clock = services.GetRequiredService<TimeProvider>();
     var random = services.GetRequiredService<Random>();
-    return new GameEngine(clock, random, packs);
+    var history = new QuestionHistoryFile(new FileSystem(), historyDirectory);
+    return new GameEngine(clock, random, packs, history);
 });
 
 var signalrPath = Path.Combine(AppContext.BaseDirectory, "vendor", "signalr.js");

@@ -14,6 +14,8 @@ internal sealed class GameContext
     public Guid Session { get; set; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
+    public long ExpectedVoteTimeMilliseconds { get; set; }
+    public (string Name, int? Rank, string Note)[] ExpectedStandings { get; set; }
 }
 
 internal sealed class GameContextBuilder
@@ -111,6 +113,42 @@ internal sealed class GameContextBuilder
         return this;
     }
 
+    internal GameContextBuilder ValidVoteInSecondRound()
+    {
+        var elapsed = TimeSpan.FromMicroseconds(1_025_900);
+        var deadline = GameContext.Now.AddSeconds(20) - elapsed;
+        SetRound(GamePhase.Voting, deadline);
+        context.State = context.State with
+        {
+            RoundNumber = 2, Questions = [Question, Question],
+            Players = [Host with { VoteTimeMilliseconds = 4012 }, Guest, Third]
+        };
+        context.Action = new CastVote(Host.Session, 2, Truth.Id);
+        context.ExpectedVoteTimeMilliseconds = 5037;
+        return this;
+    }
+
+    internal GameContextBuilder LateVoteFromAnAbstainingPlayer()
+    {
+        VotingEnds();
+        context.State = context.State with
+        {
+            DeadlineUtc = GameContext.Now.AddSeconds(-3),
+            Players = [Host with { VoteTimeMilliseconds = 4012 }, Guest, Third]
+        };
+        context.Action = new CastVote(Host.Session, 1, Truth.Id);
+        context.ExpectedVoteTimeMilliseconds = 24012;
+        return this;
+    }
+
+    internal GameContextBuilder VotingEndsWithAnOfflinePlayer()
+    {
+        VotingEnds();
+        context.State = context.State with { Players = [Host with { Online = false }, Guest, Third] };
+        context.ExpectedVoteTimeMilliseconds = 20000;
+        return this;
+    }
+
     internal GameContextBuilder LastRevealEnds()
     {
         SetRound(GamePhase.Reveal, GameContext.Now);
@@ -123,6 +161,40 @@ internal sealed class GameContextBuilder
         SetRound(GamePhase.Finished, GameContext.Now);
         context.State = context.State with { Players = [Host with { Score = 500 }, Guest, Third with { Online = false }] };
         context.Action = new Reset(Host.Session);
+        return this;
+    }
+
+    internal GameContextBuilder CompletedGameWithVoteTimes()
+    {
+        CompletedGame();
+        var host = context.State.Players[0] with { VoteTimeMilliseconds = 5037 };
+        context.State = context.State with { Players = context.State.Players.SetItem(0, host) };
+        return this;
+    }
+
+    internal GameContextBuilder CompletedGameWithTiedScores()
+    {
+        CompletedGame();
+        var slowerHighScorer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Dorothy", Score: 1500) { VoteTimeMilliseconds = 30000 };
+        var fasterLowScorer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Margaret", Score: 500) { VoteTimeMilliseconds = 5 };
+        context.State = context.State with
+        {
+            Players =
+            [
+                Host with { Score = 1000, VoteTimeMilliseconds = 16001 },
+                Guest with { Score = 1000, VoteTimeMilliseconds = 16000 },
+                Third with { Score = 1000, VoteTimeMilliseconds = 16000 },
+                slowerHighScorer, fasterLowScorer
+            ]
+        };
+        context.ExpectedStandings =
+        [
+            ("Dorothy", 1, null),
+            ("Grace", 2, "(tied)"),
+            ("Katherine", 2, "(tied)"),
+            ("Ada", 4, "(tie break: 16.001 seconds)"),
+            ("Margaret", 5, null)
+        ];
         return this;
     }
 
@@ -343,4 +415,55 @@ internal class when_a_browser_views_a_round_after_voting : with_game_context
     Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
     It exposes_the_correct_answer_id = () => Context.View.CorrectAnswerId.ShouldEqual(Context.State.Round.Answers[0].Id);
     It reports_players_who_abstained = () => Context.View.Choices.Count(choice => choice.AnswerId is null).ShouldEqual(2);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "VotingTieBreak")]
+internal class when_a_player_casts_a_valid_vote_in_the_second_round : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.ValidVoteInSecondRound().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_add_the_elapsed_milliseconds_to_the_previous_rounds_total = () =>
+        Context.Result.State.Players[0].VoteTimeMilliseconds.ShouldEqual(Context.ExpectedVoteTimeMilliseconds);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "VotingTieBreak")]
+internal class when_a_player_attempts_to_vote_after_the_deadline_before_the_tick : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.LateVoteFromAnAbstainingPlayer().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_add_only_the_full_voting_window_to_the_abstaining_players_total = () =>
+        Context.Result.State.Players[0].VoteTimeMilliseconds.ShouldEqual(Context.ExpectedVoteTimeMilliseconds);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "VotingTieBreak")]
+internal class when_voting_closes_with_an_offline_player_who_never_voted : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.VotingEndsWithAnOfflinePlayer().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_charge_the_offline_player_for_the_full_voting_window = () =>
+        Context.Result.State.Players[0].VoteTimeMilliseconds.ShouldEqual(Context.ExpectedVoteTimeMilliseconds);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "VotingTieBreak")]
+internal class when_the_host_resets_a_game_with_recorded_vote_times : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.CompletedGameWithVoteTimes().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_clear_the_vote_times_for_the_next_game = () =>
+        Context.Result.State.Players.Sum(player => player.VoteTimeMilliseconds).ShouldEqual(Context.ExpectedVoteTimeMilliseconds);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "VotingTieBreak")]
+internal class when_the_final_leaderboard_has_both_resolved_and_exact_ties : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.CompletedGameWithTiedScores().Build();
+    Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
+    It should_rank_by_score_then_time_and_show_exact_ties_as_shared_places = () =>
+        Context.View.Players.Select(player => (player.Name, player.FinalRank, player.ScoreTieBreak))
+            .ShouldEqual(Context.ExpectedStandings);
 }

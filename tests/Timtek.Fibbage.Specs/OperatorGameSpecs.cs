@@ -11,11 +11,13 @@ internal sealed class OperatorGameContext
     public GameState State { get; init; }
     public OperatorRoomSummary Summary { get; set; }
     public OperatorGameView View { get; set; }
+    public (string Name, int? Rank, string Note)[] ExpectedStandings { get; init; }
 }
 
 internal sealed class OperatorGameContextBuilder
 {
     private GamePhase phase = GamePhase.Lobby;
+    private bool scoreTie;
 
     internal OperatorGameContextBuilder InPhase(GamePhase value)
     {
@@ -23,10 +25,23 @@ internal sealed class OperatorGameContextBuilder
         return this;
     }
 
+    internal OperatorGameContextBuilder WithTiedFinalScores()
+    {
+        phase = GamePhase.Finished;
+        scoreTie = true;
+        return this;
+    }
+
     internal OperatorGameContext Build()
     {
         var host = new Player(Guid.NewGuid(), Guid.NewGuid(), "Host", Score: 500);
         var guest = new Player(Guid.NewGuid(), Guid.NewGuid(), "Guest", Online: false, Score: 1000);
+        if (scoreTie)
+        {
+            host = host with { Score = 1000, VoteTimeMilliseconds = 20000 };
+            guest = guest with { VoteTimeMilliseconds = 2005 };
+        }
+
         var question = new Question("History", "What happened?", "The truth", "Why it happened");
         var truth = new Answer(Guid.NewGuid(), question.CorrectAnswer, null);
         var bluff = new Answer(Guid.NewGuid(), "A bluff", host.Id);
@@ -42,7 +57,12 @@ internal sealed class OperatorGameContextBuilder
             ScheduledStart = phase == GamePhase.Lobby ? new ScheduledStart(startsAt) : null,
             Round = round
         };
-        return new OperatorGameContext { RoomId = Guid.NewGuid(), State = state };
+        return new OperatorGameContext
+        {
+            RoomId = Guid.NewGuid(),
+            State = state,
+            ExpectedStandings = scoreTie ? [("Guest", 1, "(tie break: 2.005 seconds)"), ("Host", 2, "(tie break: 20.000 seconds)")] : []
+        };
     }
 }
 
@@ -102,4 +122,15 @@ internal class when_an_operator_observes_a_revealed_round : with_operator_game_c
     Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
     It should_show_the_truth = () => Context.View.Truth.ShouldEqual("The truth");
     It should_show_points_awarded_for_the_round = () => Context.View.Scores.Single(score => score.Name == "Host").RoundPoints.ShouldEqual(500);
+}
+
+[Subject(typeof(OperatorGameView))]
+[Tags("OperatorDashboard", "VotingTieBreak")]
+internal class when_an_operator_observes_players_with_tied_final_scores : with_operator_game_context
+{
+    Establish context = () => Context = ContextBuilder.WithTiedFinalScores().Build();
+    Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
+    It should_show_the_same_vote_time_tie_break_as_the_players_leaderboard = () =>
+        Context.View.Scores.Select(score => (score.Name, score.FinalRank, score.ScoreTieBreak))
+            .ShouldEqual(Context.ExpectedStandings);
 }
