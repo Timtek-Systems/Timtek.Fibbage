@@ -20,7 +20,7 @@
         {
             <section aria-labelledby="games-title">
                 <h2 id="games-title">Play with your group</h2>
-                <p>Create a game for 3&ndash;12 players, or open an invitation from your host.</p>
+                <p>Create a game for 3&ndash;24 players, or open an invitation from your host.</p>
                 @if (Model.RoomError is { } roomError)
                 {
                     <p id="error" role="alert">@roomError</p>
@@ -43,7 +43,7 @@
         <p id="error" role="alert" hidden></p>
         <section id="join" aria-labelledby="join-title" hidden>
             <h2 id="join-title">Join the game</h2>
-            <p>Play with 3&ndash;12 people in this room.</p>
+            <p>Play with 3&ndash;24 people in this room.</p>
             <form id="join-form">
                 <label for="name">Your display name</label>
                 <input id="name" maxlength="24" autocomplete="nickname" required>

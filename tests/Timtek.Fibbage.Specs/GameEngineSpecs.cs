@@ -14,6 +14,7 @@ internal sealed class GameContext
     public Guid Session { get; set; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
+    public int ExpectedPlayerCountAfterJoining { get; set; }
     public long ExpectedVoteTimeMilliseconds { get; set; }
     public (string Name, int? Rank, string Note)[] ExpectedStandings { get; set; }
 }
@@ -41,11 +42,14 @@ internal sealed class GameContextBuilder
         return this;
     }
 
-    internal GameContextBuilder FullLobby()
+    internal GameContextBuilder JoinLobbyWithPlayers(int seatedPlayerCount)
     {
-        var players = Enumerable.Range(1, 12).Select(i => new Player(Guid.NewGuid(), Guid.NewGuid(), $"Player {i}"));
-        context.State = context.State with { Players = [.. players] };
+        var players = Enumerable.Range(1, seatedPlayerCount)
+            .Select(i => new Player(Guid.NewGuid(), Guid.NewGuid(), $"Player {i}"))
+            .ToImmutableArray();
+        context.State = context.State with { Players = players, HostId = players[0].Id };
         context.Action = new Join(Host.Session, Host.Name);
+        context.ExpectedPlayerCountAfterJoining = seatedPlayerCount + 1;
         return this;
     }
 
@@ -242,13 +246,23 @@ internal class when_the_first_player_joins_the_lobby : with_game_context
     It trims_the_display_name = () => Context.Result.State.Players.Single().Name.ShouldEqual("Ada");
 }
 
-[Tags("GameEngine")]
-internal class when_a_thirteenth_player_joins_the_lobby : with_game_context
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "LobbyCapacity")]
+internal class when_a_twenty_fourth_player_joins_the_lobby : with_game_context
 {
-    Establish context = () => Context = ContextBuilder.FullLobby().Build();
+    Establish context = () => Context = ContextBuilder.JoinLobbyWithPlayers(23).Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It rejects_the_join = () => Context.Result.Error.ShouldNotBeNull();
-    It retains_twelve_seats = () => Context.Result.State.Players.Length.ShouldEqual(12);
+    It should_add_the_player = () => Context.Result.State.Players.Length.ShouldEqual(Context.ExpectedPlayerCountAfterJoining);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "LobbyCapacity")]
+internal class when_a_twenty_fifth_player_joins_the_lobby : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.JoinLobbyWithPlayers(24).Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_reject_the_join = () => Context.Result.Error.ShouldNotBeNull();
+    It should_keep_the_lobby_unchanged = () => Context.Result.State.ShouldBeTheSameAs(Context.State);
 }
 
 [Tags("GameEngine")]

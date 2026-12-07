@@ -6,7 +6,7 @@ namespace Timtek.Fibbage.Game;
 public sealed class GameEngine
 {
     private const int MinimumPlayers = 3;
-    private const int MaximumPlayers = 12;
+    private const int MaximumPlayers = 24;
     private const int MaximumRounds = 10;
     private const int CorrectVotePoints = 1000;
     private const int FooledPlayerPoints = 500;
