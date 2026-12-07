@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="TA.Utils.Core" Version="3.7.0" />
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Wrappers" Version="22.3.0" />
     <PackageReference Include="Timtek.GitFlowVersion" Version="3.3.3" PrivateAssets="all" />
     <ProjectReference Include="..\Timtek.Fibbage.Game\Timtek.Fibbage.Game.csproj" />
     <SignalRBrowserAsset Include="signalr.js" PackagePath="dist/browser/signalr.min.js"

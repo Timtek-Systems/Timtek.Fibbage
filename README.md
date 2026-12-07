@@ -61,6 +61,10 @@ theme, enable it first, then turn off General Trivia. At least one pack must sta
 Everyone in the lobby sees the planned round count and enabled packs. The host can
 change either until the game starts without changing the scheduled start time. Each game
 draws questions from the combined pool of enabled packs without repeating a question within that game.
+Across all rooms on the server, each round draws an unseen prompt when one is available,
+otherwise it uses the least recently shown eligible prompt. The history survives restarts.
+Adding or rewording prompts makes them fresh; moving a prompt between packs or changing
+only its case or surrounding whitespace does not.
 Pack choices carry over when the host returns to the lobby and can be changed for the next game.
 The lobby shows a countdown. If fewer than three players are connected when it ends,
 the lobby stays open and the host can reschedule or start manually when enough players
@@ -99,8 +103,9 @@ npm run smoke --prefix .\src\Timtek.Fibbage.Web
 ```
 
 The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules and MVP.
-The server loads the General Trivia bank (`questions.json`) and the themed packs from
-`src/Timtek.Fibbage.Web/Data/` at startup.
+The server loads the 2,076-question General Trivia bank (`questions.json`) and the
+themed packs from `src/Timtek.Fibbage.Web/Data/` at startup. Alternate answers record
+equivalent spellings, names and phrasings that the game rejects as bluffs.
 
 ## Deploy with Docker
 
@@ -141,7 +146,13 @@ secure seat cookie. Leave it unset to keep automatic request/LAN address selecti
 Use the existing Watchtower instance, with Fibbage included in any container or scope
 filters. Watchtower pulls `latest` and replaces the container on its next scheduled
 check, not immediately on push. The restart ends all in-memory games and invalidates
-their room invites and scheduled starts.
+their room invites and scheduled starts, but the `question-history` named volume
+preserves the question history. For an existing deployment, copy the updated Compose
+file to the VPS and run `docker compose up -d` to attach the volume.
+
+Outside Docker, the history is stored in `App_Data/question-history.json` under the
+application's content root. To change its directory, set `QuestionHistory__Directory`
+to a writable path. Run only one Fibbage server instance per history directory.
 
 ### Operator dashboard with Nginx Proxy Manager
 
@@ -215,3 +226,7 @@ depending on the exchange rate.
 | 2026-12-06 | Added an operator dashboard and read-only room observer protected by Nginx Proxy Manager. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-06 | Documented trusted office LAN use and reverse-proxy requirements for public deployment. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-06 | Listed the .NET 11 SDK as a prerequisite for running Fibbage locally. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-07 | Added cumulative voting-time tie breaks to the final leaderboard. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-07 | Added persistent question history across rooms, restarts, and question-pack changes. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-07 | Expanded General Trivia to 2,076 questions and supplied alternate answers for every entry. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-07 | Displayed the question count beside each pack name in the lobby. | Pending | 131.99 | Pending | $1.32 |

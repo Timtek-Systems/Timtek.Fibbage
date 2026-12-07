@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { get as httpGet } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -249,15 +250,45 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
 });
 
+test("pack checkboxes display the name and question count, even for a disabled pack", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const labels = [];
+    const element = { dataset: {}, addEventListener() {}, append: label => labels.push(label.children[1]) };
+    const connection = { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() { return connection; }
+    }
+    const renderPackOptions = runInNewContext(`${script}\nrenderPackOptions`, {
+        document: {
+            getElementById: () => element,
+            createElement: () => ({ addEventListener() {}, append(...children) { this.children = children; } })
+        },
+        signalR: { HubConnectionBuilder },
+        setInterval() {}
+    });
+    const packs = [
+        { id: "general", name: "General Trivia", enabled: true },
+        { id: "dune", name: "Dune", enabled: false }
+    ];
+    const counts = { general: 200, dune: 100 };
+    renderPackOptions(packs, counts);
+    assert.deepEqual(labels, ["General Trivia (200)", "Dune (100)"]);
+});
+
 async function startApp(t, config = {}) {
     const dll = join("bin", "Debug", "net11.0", "Timtek.Fibbage.Web.dll");
-    const app = spawn("dotnet", [dll, "--urls", "http://127.0.0.1:0"], { env: { ...process.env, ...config } });
+    const temporaryHistory = config.QuestionHistory__Directory ? null : await mkdtemp(join(tmpdir(), "fibbage-smoke-"));
+    const env = { ...process.env, QuestionHistory__Directory: temporaryHistory, ...config };
+    const app = spawn("dotnet", [dll, "--urls", "http://127.0.0.1:0"], { env });
     t.after(async () => {
         if (app.exitCode === null && app.signalCode === null) {
             const exited = once(app, "exit");
             app.kill();
             await exited;
         }
+        if (temporaryHistory) await rm(temporaryHistory, { recursive: true, force: true });
     });
 
     return await new Promise((resolve, reject) => {
@@ -407,6 +438,50 @@ async function waitForState(browser, matches, description, { readCurrent = true 
 }
 
 const waitForPhase = (browser, phase) => waitForState(browser, state => state.phase === phase, phase);
+
+test("question history is shared by rooms and survives a server restart", { timeout: 25_000 }, async t => {
+    const directory = await mkdtemp(join(tmpdir(), "fibbage-history-smoke-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const config = { QuestionHistory__Directory: directory };
+    const historyPath = join(directory, "question-history.json");
+    const shown = new Set();
+
+    async function startGame(url) {
+        const room = await createRoom(url);
+        const browsers = [];
+        try {
+            for (const name of ["Host", "Guest", "Player"]) {
+                const browser = await openRoom(url, room);
+                browsers.push(browser);
+                assert.equal(await browser.client.invoke("Join", name), null);
+            }
+            const host = browsers[0].client;
+            assert.equal(await host.invoke("Start"), null);
+            const view = await host.invoke("GetState");
+            assert.equal(view.phase, "Question");
+            return view.prompt.trim();
+        } finally {
+            await Promise.all(browsers.map(({ client }) => client.stop()));
+        }
+    }
+
+    await t.test("concurrent rooms record only the two prompts they showed", async t => {
+        const url = await startApp(t, config);
+        const prompts = await Promise.all([startGame(url), startGame(url)]);
+        const saved = JSON.parse(await readFile(historyPath, "utf8"));
+        for (const prompt of prompts) shown.add(prompt);
+        assert.equal(shown.size, 2);
+        assert.deepEqual(new Set(Object.keys(saved)), shown);
+    });
+
+    await t.test("a room started after restart avoids both prompts", async t => {
+        const url = await startApp(t, config);
+        const prompt = await startGame(url);
+        const saved = JSON.parse(await readFile(historyPath, "utf8"));
+        assert.equal(shown.has(prompt), false);
+        assert.equal(Object.keys(saved).length, 3);
+    });
+});
 
 test("operators can monitor rooms without taking a player seat", { timeout: 45_000 }, async t => {
     const browsers = [];

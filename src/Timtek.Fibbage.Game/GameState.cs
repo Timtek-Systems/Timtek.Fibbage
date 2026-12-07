@@ -17,7 +17,11 @@ public sealed record QuestionPack(string Id, string Name, ImmutableArray<Questio
 
 /// <summary>A seat and its private browser identity, readiness, and lifetime game statistics.</summary>
 public sealed record Player(Guid Id, Guid Session, string Name, bool Online = true, bool Ready = false,
-    int Score = 0, int Correct = 0, int Fooled = 0, int BestBluffVotes = 0, string? BestBluff = null);
+    int Score = 0, int Correct = 0, int Fooled = 0, int BestBluffVotes = 0, string? BestBluff = null)
+{
+    /// <summary>Gets the cumulative milliseconds spent awaiting this player's vote.</summary>
+    public long VoteTimeMilliseconds { get; init; }
+}
 
 /// <summary>A round answer. A null author identifies the truth.</summary>
 public sealed record Answer(Guid Id, string Text, Guid? AuthorId);
@@ -44,6 +48,8 @@ public sealed record GameState
     public ImmutableArray<Player> Players { get; init; } = [];
     public Guid? HostId { get; init; }
     public int RoundNumber { get; init; }
+
+    /// <summary>The questions shown so far, followed by the provisional plan for the remaining rounds.</summary>
     public ImmutableArray<Question> Questions { get; init; } = [];
     public Round? Round { get; init; }
 }

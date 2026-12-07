@@ -203,6 +203,14 @@ Your answer selected by 4 players:
 
 ---
 
+## Final Leaderboard Tie Break
+
+Rank players by total points, then by the shortest cumulative voting time. Measure each round from when voting opens on the server to the player's first valid vote, in whole milliseconds. If the player does not vote before the deadline, count the entire 20-second window, even if they disconnect.
+
+For players with equal scores, show `(tie break: xx.xxx seconds)` after the score. Players with equal scores and equal voting times share a rank and show `(tied)` instead.
+
+---
+
 ## Fast Vote Bonus (Optional)
 
 Correct answer selected with 10+ seconds remaining:
@@ -384,8 +392,13 @@ cookie.
 
 - Each question pack stores category, prompt, correct answer, and explanation for
   each question. The host can enable or disable packs in the lobby, keeping at least
-  one enabled. For both manual and scheduled starts, the server shuffles the combined
-  pool of enabled packs and chooses a set of distinct questions.
+  one enabled. At the start of each round, the server draws from the enabled packs
+  and excludes prompts already shown in that game. It picks randomly from unseen
+  prompts or reuses the least recently shown eligible prompt if none are unseen.
+- One question history is shared by all rooms and saved before each prompt is shown.
+  It survives server restarts and identifies prompts by their text, ignoring case and
+  surrounding whitespace. Only the installed, enabled packs supply questions, so a
+  removed prompt can't be drawn while it is absent and a rewritten prompt counts as new.
 - A player seat has a public ID and display name, a private browser credential,
   connection and readiness status, and cumulative scoring statistics.
 - A round holds the question, answers, votes, and awarded points. Each voting

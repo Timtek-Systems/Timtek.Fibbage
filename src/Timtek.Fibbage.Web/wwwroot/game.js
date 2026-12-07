@@ -108,8 +108,10 @@ function renderStandings(view, finished) {
         }
 
         const delta = player.roundPoints ? ` (+${player.roundPoints})` : "";
-        const entry = item(`${label} — ${player.score.toLocaleString()}${delta}`);
+        const tieBreak = finished && player.scoreTieBreak ? ` ${player.scoreTieBreak}` : "";
+        const entry = item(`${label} — ${player.score.toLocaleString()}${delta}${tieBreak}`);
         if (finished) {
+            entry.value = player.finalRank;
             const details = document.createElement("small");
             const best = player.bestBluff ? ` · Best bluff: ${player.bestBluff} (${player.bestBluffVotes})` : "";
             details.textContent = `${player.correct} correct · ${player.fooled} fooled${best}`;
@@ -127,7 +129,7 @@ function updateLobbyControls() {
     byId("schedule-start").disabled = actionPending || savingRounds;
 }
 
-function renderPackOptions(packs) {
+function renderPackOptions(packs, counts) {
     for (const pack of packs) {
         let input = packInputs.get(pack.id);
         if (!input) {
@@ -139,7 +141,8 @@ function renderPackOptions(packs) {
                 if (current) input.checked = current.enabled;
             });
             const label = document.createElement("label");
-            label.append(input, pack.name);
+            const count = counts?.[pack.id];
+            label.append(input, count === undefined ? pack.name : `${pack.name} (${count})`);
             byId("pack-options").append(label);
             packInputs.set(pack.id, input);
         }
@@ -161,7 +164,7 @@ function renderLobby(view, me, host) {
     text("lobby-round-count", `Planned game: ${roundLabel}`);
     const enabledPacks = view.questionPacks.filter(pack => pack.enabled).map(pack => pack.name);
     text("lobby-pack-summary", `Enabled packs: ${enabledPacks.join(", ")}`);
-    if (host) renderPackOptions(view.questionPacks);
+    if (host) renderPackOptions(view.questionPacks, view.questionPackCounts);
     if (!savingRounds) byId("round-count").value = String(view.totalRounds);
     updateLobbyControls();
     show("scheduled-start", Boolean(schedule));

@@ -5,3 +5,4 @@ node_modules/
 NCrunchResults/
 *.user
 .NCrunch_*/
+App_Data/

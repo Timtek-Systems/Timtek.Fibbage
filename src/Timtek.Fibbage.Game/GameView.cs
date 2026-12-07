@@ -17,6 +17,9 @@ public sealed record GameView(GamePhase Phase, DateTime ServerUtc, DateTime? Dea
 
     /// <summary>Available packs and their enabled states in the lobby, without question contents.</summary>
     public ImmutableArray<QuestionPackView> QuestionPacks { get; init; } = [];
+
+    /// <summary>Number of questions in each available pack, keyed by pack ID.</summary>
+    public ImmutableDictionary<string, int> QuestionPackCounts { get; init; } = ImmutableDictionary<string, int>.Empty;
 }
 
 /// <summary>Public status of a question pack.</summary>
@@ -24,7 +27,14 @@ public sealed record QuestionPackView(string Id, string Name, bool Enabled);
 
 /// <summary>Public status and score for a lobby or leaderboard seat.</summary>
 public sealed record PlayerView(Guid Id, string Name, bool Online, bool Ready, int Score,
-    int Correct, int Fooled, int RoundPoints, string? BestBluff, int BestBluffVotes);
+    int Correct, int Fooled, int RoundPoints, string? BestBluff, int BestBluffVotes)
+{
+    /// <summary>Gets the final place, shared by players who remain tied.</summary>
+    public int? FinalRank { get; init; }
+
+    /// <summary>Gets the final score annotation for a player whose point total is tied.</summary>
+    public string? ScoreTieBreak { get; init; }
+}
 
 /// <summary>An answer with per-player voting eligibility and post-vote authorship.</summary>
 public sealed record AnswerView(Guid Id, string Text, bool CanVote, Guid? AuthorId);
