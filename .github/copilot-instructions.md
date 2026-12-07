@@ -10,7 +10,7 @@ Use the [Fibbage Design Spec](../docs/Fibbage/Fibbage%20Design%20Spec.md) for pr
 
 ## Architecture
 
-- LAN Fibbage is a browser-based bluffing game for 3–12 players on the same local network. Players join by display name from phones, tablets, or PCs; the lobby shows connected players, readiness, and the current host.
+- LAN Fibbage is a browser-based bluffing game for 3–24 players on the same local network. Players join by display name from phones, tablets, or PCs; the lobby shows connected players, readiness, and the current host.
 - `Timtek.Fibbage.Game` owns game state, lobby management, question selection, round progression, validation and scoring. Keep this project independent of ASP.NET Core, SignalR and the UI. Use `TimeProvider` and a supplied question bank to exercise deadlines and scoring in-process.
 - `Timtek.Fibbage.Web` hosts a single in-memory `GameRoom`, serializes state changes, and tracks SignalR connections by browser seat. SignalR sends invalidation notifications; Razor Pages and browser JavaScript fetch and render the per-browser `GameView`. Keep `GameState` and seat credentials out of SignalR payloads, and keep game rules out of the UI.
 - The game moves from lobby to repeated question, bluff submission, voting, and score reveal phases, then to a final leaderboard. The MVP covers that complete flow and a question bank of 50–100 questions.

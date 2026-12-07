@@ -3,7 +3,7 @@
 
 ### Overview
 
-LAN Fibbage is a browser-based multiplayer bluffing game for 3-12 players on a local network.
+LAN Fibbage is a browser-based multiplayer bluffing game for 3-24 players on a local network.
 
 Players are presented with unusual questions whose answers they are unlikely to know. Each player submits a believable fake answer. The correct answer is then mixed with all submitted answers, and players attempt to identify the real one.
 
@@ -22,7 +22,7 @@ The game is intended for office environments, team events, lunch breaks and soci
 ## Primary Goals
 
 - Learnable in under 60 seconds
-- Supports up to 12 players
+- Supports up to 24 players
 - Works on phones, tablets and PCs
 - Requires no gaming skill
 - Generates conversation and laughter
@@ -486,7 +486,7 @@ Export/import JSON files.
 The minimum viable product should include:
 
 - Lobby
-- Up to 12 players
+- Up to 24 players
 - Question database
 - Answer submission
 - Voting

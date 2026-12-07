@@ -1,6 +1,6 @@
 # LAN Fibbage
 
-A Timtek Systems bluffing game for 3–12 players per room, on the LAN or behind an HTTPS reverse proxy.
+A Timtek Systems bluffing game for 3–24 players per room, on the LAN or behind an HTTPS reverse proxy.
 
 **Trusted office LAN:** You can run Fibbage as-is to play with co-workers on a
 trusted local network. Players do not need accounts; anyone with an invite can
@@ -230,3 +230,4 @@ depending on the exchange rate.
 | 2026-12-07 | Added persistent question history across rooms, restarts, and question-pack changes. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-07 | Expanded General Trivia to 2,076 questions and supplied alternate answers for every entry. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-07 | Displayed the question count beside each pack name in the lobby. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-07 | Raised the per-room player limit from 12 to 24. | Pending | 131.99 | Pending | $1.32 |
