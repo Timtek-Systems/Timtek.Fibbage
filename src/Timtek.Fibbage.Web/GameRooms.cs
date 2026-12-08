@@ -5,7 +5,7 @@ namespace Timtek.Fibbage.Web;
 /// <summary>Tracks the games hosted by this process.</summary>
 public sealed class GameRooms
 {
-    private const int Capacity = 128;
+    internal const int Capacity = 128;
     private static readonly TimeSpan idleTimeout = TimeSpan.FromMinutes(30);
     private readonly object gate = new();
     private readonly Dictionary<Guid, GameRoom> rooms = [];

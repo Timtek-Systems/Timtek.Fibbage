@@ -174,6 +174,11 @@ and timers. Open a room to observe its current question, submitted bluffs, and
 scores without taking a player seat. The observer can see bluffs before players
 can, so do not share the observer screen with players.
 
+`/admin/metrics` is a separate live dashboard with gauges for configured room and
+connection limits, plus rolling charts for rooms, players, connections, process
+CPU, and working set. Samples are held in memory for 15 minutes while the page is
+open and are not persisted.
+
 The dashboard is off by default. To enable it with Nginx Proxy Manager (NPM)
 2.16.0 or newer, use a current patched release and configure:
 
@@ -196,11 +201,11 @@ The dashboard is off by default. To enable it with Nginx Proxy Manager (NPM)
 
    Set the header **only** on the protected location. Avoid caching admin
    responses. NPM manages the credentials without any Docker volume edits.
-4. Check that `/admin/games`, a room's observer URL, and their `?handler=Snapshot`
-   URLs return `401` through NPM without credentials; also check `/Admin/games`.
-   Confirm the operator login works while a regular room invite still opens
-   without credentials. A direct request without the proxy key returns `404`.
-   Keep the Fibbage backend port off the public network.
+4. Check that `/admin/games`, `/admin/metrics`, a room's observer URL, and their
+   `?handler=Snapshot` URLs return `401` through NPM without credentials; also
+   check `/Admin/games`. Confirm the operator login works while a regular room
+   invite still opens without credentials. A direct request without the proxy
+   key returns `404`. Keep the Fibbage backend port off the public network.
 
 ## Development cost log
 
@@ -212,6 +217,7 @@ depending on the exchange rate.
 | 2026-12-02 | Built the initial playable MVP with GPT-6.2 Sol. | 131.99 | 131.99 | $1.32 | $1.32 |
 | 2026-12-02 | Added the repository cost-tracking instruction and running log. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added the full GitFlow informational version to the shared web footer. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-08 | Added a separate operator metrics dashboard with live gauges and rolling charts. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Opened voting as soon as the last bluff is submitted and made round phases more distinct. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Added a player-facing rules guide to the landing page. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-03 | Enabled LAN play by default and added a copyable lobby invite link. | Pending | 131.99 | Pending | $1.32 |
