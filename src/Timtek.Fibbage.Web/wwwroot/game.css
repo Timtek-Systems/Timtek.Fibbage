@@ -111,34 +111,95 @@ li small { display: block; color: #445273; }
 .operator-observer { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; overflow-wrap: anywhere; }
 .operator-nav { display: flex; flex-wrap: wrap; gap: .75rem; }
 .operator-nav a[aria-current="page"] { font-weight: 700; }
-.metric-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
-.metric-gauge-card { display: grid; justify-items: center; text-align: center; }
-.metric-gauge-card h3 { margin: 0; font-size: 1rem; }
-.metric-gauge-card p { margin: .25rem 0 0; font-size: .9rem; }
-.metric-gauge { width: min(100%, 9rem); overflow: visible; }
-.metric-gauge circle { fill: none; stroke-width: 10; }
-.metric-gauge-track { stroke: #e4e9f2; }
-.metric-gauge-value {
-    stroke: var(--blue);
-    stroke-linecap: round;
-    stroke-dasharray: 276.46;
-    stroke-dashoffset: 276.46;
-    transform: rotate(-90deg);
-    transform-origin: center;
-    transition: stroke-dashoffset .35s ease;
+
+.metrics-masthead { padding-block: .75rem; }
+.metrics-masthead h1 { font-size: clamp(1.5rem, 4vw, 2rem); }
+.operator-metrics {
+    --metrics-muted: #445273;
+    --metrics-border: #d7e0ef;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem;
+    max-inline-size: 82rem;
+    margin-inline: auto;
 }
-.metric-gauge text { fill: #17223b; font-size: 1.15rem; font-weight: 700; text-anchor: middle; }
-.metric-chart-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.metric-chart { display: block; width: 100%; min-height: 12rem; }
-.metric-chart .chart-gridline { stroke: #dce2ed; stroke-width: 1; }
-.metric-chart .chart-axis-label { fill: #445273; font: 12px "Segoe UI", system-ui, sans-serif; }
-.metric-chart .chart-line { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-.metric-chart .chart-point { fill: var(--blue); }
-.metric-chart .phase-bar { fill: var(--purple); }
-.metric-chart .phase-label { fill: #17223b; font: 12px "Segoe UI", system-ui, sans-serif; text-anchor: middle; }
-.metric-chart .empty-chart { fill: #445273; font: 14px "Segoe UI", system-ui, sans-serif; text-anchor: middle; }
-.metric-chart-range { display: flex; justify-content: space-between; color: #445273; font-size: .8rem; font-variant-numeric: tabular-nums; }
-.metric-reading { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.metrics-toolbar, .metrics-overview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .4rem 1rem;
+}
+
+.metrics-toolbar { padding-bottom: .65rem; border-bottom: 1px solid var(--metrics-border); }
+.metrics-toolbar .operator-nav { gap: .25rem; }
+.metrics-toolbar a { color: #184379; padding: .35rem .65rem; border-radius: .35rem; text-decoration: none; }
+.metrics-toolbar a:hover, .metrics-toolbar a:focus-visible { text-decoration: underline; }
+.metrics-toolbar a[aria-current="page"] { background: #e0ebfc; }
+.metrics-status { margin: 0; color: var(--metrics-muted); font-size: .85rem; }
+.metrics-status::before { content: ""; display: inline-block; width: .45rem; height: .45rem; margin-inline-end: .4rem; border-radius: 50%; background: currentColor; vertical-align: .1em; }
+.metrics-status[data-state="live"]::before { background: #187268; }
+.metrics-status[data-state="stale"] { color: #821f33; }
+.metrics-overview h2 { font-size: 1.25rem; margin: 0; }
+.metrics-context { display: flex; flex-wrap: wrap; gap: .3rem .65rem; font-size: .8rem; }
+.metrics-context p { margin: 0; padding: .2rem .55rem; border-radius: .35rem; background: #eaf0fa; color: var(--metrics-muted); }
+.metrics-context strong { color: #17223b; font-variant-numeric: tabular-nums; }
+
+.metrics-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+}
+
+.metric-panel {
+    --metric-accent: var(--blue);
+    display: flex;
+    flex-direction: column;
+    gap: .3rem;
+    min-inline-size: 0;
+    padding: .7rem .85rem;
+    border-color: var(--metrics-border);
+    border-top: 3px solid var(--metric-accent);
+    box-shadow: 0 2px 6px #17223b0d;
+}
+
+.metric-panel-process { --metric-accent: #7146a8; }
+.metric-panel-phases { --metric-accent: #187268; }
+.metric-panel h3 { margin: 0; font-size: .95rem; }
+.metric-value { margin: 0; line-height: 1.15; }
+.metric-reading { font-size: 1.65rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.metric-caption { color: var(--metrics-muted); font-size: .8rem; }
+.metric-meter { display: block; width: 100%; height: .35rem; appearance: none; background: #e7edf6; border: 0; border-radius: 1rem; }
+.metric-meter::-webkit-meter-bar { background: #e7edf6; border: 0; border-radius: 1rem; }
+.metric-meter::-webkit-meter-optimum-value { background: var(--metric-accent); border-radius: 1rem; }
+.metric-meter::-moz-meter-bar { background: var(--metric-accent); border-radius: 1rem; }
+.capacity-meter { max-inline-size: 8rem; }
+
+.metric-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-block-size: 6.25rem;
+    margin-block-start: auto;
+}
+
+.metric-chart .chart-gridline { stroke: #d7e0ef; }
+.metric-chart .chart-axis-label, .metric-chart .empty-chart { fill: var(--metrics-muted); font-size: 13px; }
+.metric-chart .chart-line { fill: none; stroke: var(--metric-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.metric-chart .chart-point { fill: var(--metric-accent); }
+.phase-breakdown { margin: 0; padding: 0; list-style: none; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.phase-breakdown li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; align-items: center; gap: .55rem; margin: 0; }
+.phase-breakdown li > :only-child { grid-column: 1 / -1; }
+.phase-breakdown strong { min-inline-size: 2ch; text-align: end; }
+.metrics-note { color: var(--metrics-muted); font-size: .8rem; }
+
+@media (min-width: 35rem) {
+    .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 52rem) {
+    .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 @media (max-width: 30rem) {
     form { grid-template-columns: minmax(0, 1fr); }
@@ -158,7 +219,6 @@ li small { display: block; color: #445273; }
 
 @media (min-width: 64rem) {
     .operator-observer { grid-template-columns: minmax(0, 1fr) clamp(19rem, 30%, 30rem); }
-    .metric-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     main { grid-template-columns: minmax(0, 1fr) clamp(19rem, 30%, 30rem); }
     main > * { grid-column: 1 / -1; }
     #join, #lobby, #round { grid-column: 1; }

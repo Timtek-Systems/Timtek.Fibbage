@@ -304,6 +304,118 @@ async function startApp(t, config = {}) {
     });
 }
 
+test("the metrics dashboard groups each live reading with its history", async t => {
+    const key = "a".repeat(64);
+    const url = await startApp(t, { OperatorDashboard__ProxyKey: key });
+    const response = await fetch(`${url}/admin/metrics`, { headers: { "X-Fibbage-Operator-Key": key } });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const panels = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g) ?? [];
+    for (const [reading, chart] of [
+        ["rooms-total", "rooms-chart"],
+        ["players-total", "players-chart"],
+        ["connections-total", "connections-chart"],
+        ["cpu-current", "cpu-chart"],
+        ["working-set-current", "memory-chart"]
+    ]) {
+        assert.ok(panels.some(panel => panel.includes(`id="${reading}"`) && panel.includes(`id="${chart}"`)),
+            `${reading} and ${chart} should be in the same panel`);
+    }
+});
+
+test("the local operator preview needs an explicit Development opt-in and a loopback host", async t => {
+    const previewConfig = {
+        ASPNETCORE_ENVIRONMENT: "Development",
+        DOTNET_ENVIRONMENT: "Development",
+        OperatorDashboard__LocalPreview: "true",
+        OperatorDashboard__ProxyKey: ""
+    };
+    const preview = await startApp(t, previewConfig);
+    const dashboards = ["/admin/metrics", "/admin/metrics?handler=Snapshot", "/admin/games", "/admin/games?handler=Snapshot"];
+    for (const path of dashboards) {
+        const response = await fetch(preview + path);
+        assert.equal(response.status, 200, path);
+    }
+
+    const externalHostStatus = await new Promise((resolve, reject) => {
+        httpGet(`${preview}/admin/metrics`, { headers: { Host: "example.invalid" } }, response => {
+            response.resume();
+            resolve(response.statusCode);
+        }).on("error", reject);
+    });
+    assert.equal(externalHostStatus, 404);
+
+    for (const override of [
+        { ASPNETCORE_ENVIRONMENT: "Production", DOTNET_ENVIRONMENT: "Production" },
+        { OperatorDashboard__LocalPreview: "false" },
+        { OperatorDashboard__ProxyKey: "a".repeat(64) }
+    ]) {
+        const url = await startApp(t, { ...previewConfig, ...override });
+        const response = await fetch(`${url}/admin/metrics?handler=Snapshot`);
+        assert.equal(response.status, 404);
+    }
+});
+
+async function renderMetrics(snapshot) {
+    const script = await readFile(new URL("./wwwroot/operator-metrics.js", import.meta.url), "utf8");
+    const elements = new Map();
+    function makeElement(tag) {
+        return {
+            tag, children: [], attributes: {}, dataset: { metricLabel: "Metric trend" },
+            append(...children) { this.children.push(...children); },
+            replaceChildren(...children) { this.children = children; },
+            setAttribute(name, value) { this.attributes[name] = value; }
+        };
+    }
+    function byId(id) {
+        if (!elements.has(id)) elements.set(id, makeElement(id));
+        return elements.get(id);
+    }
+    await new Promise(resolve => {
+        runInNewContext(script, {
+            document: {
+                getElementById: byId,
+                createElement: makeElement,
+                createElementNS: (_, tag) => makeElement(tag)
+            },
+            window: { location: { origin: "http://127.0.0.1" }, setTimeout: resolve },
+            URL, AbortSignal, console,
+            fetch: async () => new Response(JSON.stringify(snapshot))
+        });
+    });
+    assert.match(byId("metrics-status").textContent, /Last sample:/);
+    return byId;
+}
+
+test("the metrics dashboard fills its capacity bars and phase breakdown from the live sample", async () => {
+    const current = {
+        sampledAtUtc: "2026-12-08T17:00:00Z", activeRooms: 3, onlinePlayers: 12, signalRConnections: 15,
+        cpuPercentage: 7.5, workingSetBytes: 64 * 1024 * 1024,
+        roomsByPhase: [{ phase: "Lobby", count: 3 }, { phase: "Writing", count: 0 }]
+    };
+    const byId = await renderMetrics({ current, history: [current], maximumRooms: 10, maximumConnections: 30, uptimeSeconds: 3900 });
+    assert.equal(byId("rooms-meter").value, 3);
+    assert.equal(byId("rooms-meter").max, 10);
+    assert.equal(byId("connections-meter").value, 15);
+    assert.equal(byId("connections-meter").max, 30);
+    assert.equal(byId("cpu-current").textContent, "7.5%");
+    assert.equal(byId("process-uptime").textContent, "1h 5m");
+    const phaseRows = byId("phase-breakdown").children;
+    assert.deepEqual(phaseRows.map(row => row.children.map(child => child.textContent ?? child.value)),
+        [["Lobby", 3, "3"], ["Writing", 0, "0"]]);
+});
+
+test("the metrics dashboard identifies CPU usage as unavailable until a second sample", async () => {
+    const current = {
+        sampledAtUtc: "2026-12-08T17:00:00Z", activeRooms: 0, onlinePlayers: 0, signalRConnections: 0,
+        cpuPercentage: null, workingSetBytes: 64 * 1024 * 1024, roomsByPhase: []
+    };
+    const byId = await renderMetrics({ current, history: [current], maximumRooms: 10, maximumConnections: 30, uptimeSeconds: 0 });
+    assert.equal(byId("cpu-current").textContent, "\u2014");
+    assert.ok(byId("cpu-chart").children.some(child => child.textContent === "Waiting for samples"));
+    assert.equal(byId("cpu-caption").textContent, "Waiting for a second sample");
+});
+
 async function createRoom(url) {
     const landing = await fetch(url);
     assert.equal(landing.status, 200);

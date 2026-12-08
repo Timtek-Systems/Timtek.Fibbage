@@ -77,6 +77,24 @@ browser profile. Unoccupied rooms expire after 30 minutes, or 30 minutes after t
 scheduled start if one is pending. The server supports up to 128 rooms and accepts up
 to 20 creation requests per minute across the site.
 
+### Preview the operator dashboards locally
+
+From the repository root, run:
+
+```powershell
+dotnet watch --project .\src\Timtek.Fibbage.Web --launch-profile LocalOperator
+```
+
+Open [Server metrics](http://127.0.0.1:5081/admin/metrics) or the
+[Game dashboard](http://127.0.0.1:5081/admin/games). To generate activity, create
+a game at [the local home page](http://127.0.0.1:5081/). The watcher picks up
+source changes without a release or Docker deployment. Use `dotnet run --project
+.\src\Timtek.Fibbage.Web --launch-profile LocalOperator` for a one-off run.
+
+The profile listens on loopback only. Preview access requires `Development`,
+explicit opt-in, and no configured operator proxy key. The regular LAN and
+deployed configurations still require the authenticated proxy for operator access.
+
 ## Build and verify
 
 ```powershell
@@ -174,10 +192,11 @@ and timers. Open a room to observe its current question, submitted bluffs, and
 scores without taking a player seat. The observer can see bluffs before players
 can, so do not share the observer screen with players.
 
-`/admin/metrics` is a separate live dashboard with gauges for configured room and
-connection limits, plus rolling charts for rooms, players, connections, process
-CPU, and working set. Samples are held in memory for 15 minutes while the page is
-open and are not persisted.
+`/admin/metrics` is a separate live dashboard with compact cards pairing current
+readings with rolling charts for rooms, players, connections, process CPU, and
+working set. The dashboard also shows configured room and connection limits, rooms
+by phase, and process uptime. Samples are collected while the dashboard is open,
+held in memory for up to 15 minutes, and not persisted.
 
 The dashboard is off by default. To enable it with Nginx Proxy Manager (NPM)
 2.16.0 or newer, use a current patched release and configure:
@@ -251,3 +270,5 @@ depending on the exchange rate.
 | 2026-12-07 | Displayed the question count beside each pack name in the lobby. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-07 | Raised the per-room player limit from 12 to 24. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added site-wide browser security headers and a report-only content security policy. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-08 | Redesigned operator metrics as a compact, responsive dashboard. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-08 | Added a loopback-only local launch profile for previewing operator dashboards. | Pending | 131.99 | Pending | $1.32 |

@@ -12,11 +12,11 @@ public sealed class GamesModel(GameRooms rooms, OperatorAccess access, TimeProvi
     internal OperatorGameView? Observation { get; private set; }
     internal DateTime SnapshotUtc { get; private set; }
 
-    /// <summary>Requires a proxy assertion for every dashboard handler.</summary>
+    /// <summary>Requires operator access for every dashboard handler.</summary>
     public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
     {
         Response.Headers.CacheControl = "no-store";
-        if (!access.Allows(Request.Headers[OperatorAccess.HeaderName]))
+        if (!access.Allows(HttpContext))
         {
             context.Result = NotFound();
             return;
