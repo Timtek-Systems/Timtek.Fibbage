@@ -11,6 +11,10 @@
     </div>
 </header>
 <main class="operator-dashboard">
+    <nav class="operator-nav" aria-label="Operator dashboards">
+        <a href="/admin/games" aria-current="@(Model.Observation is null ? "page" : null)">Game dashboard</a>
+        <a href="/admin/metrics">Metrics</a>
+    </nav>
     @if (Model.Observation is not null)
     {
         <nav aria-label="Dashboard"><a href="@Url.Page("/Admin/Games", values: new { roomId = "" })">Back to all games</a></nav>

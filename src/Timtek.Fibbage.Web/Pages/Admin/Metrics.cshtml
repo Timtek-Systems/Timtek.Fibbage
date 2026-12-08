@@ -1,0 +1,94 @@
+@page "/admin/metrics"
+@model Timtek.Fibbage.Web.Pages.Admin.MetricsModel
+@section Scripts {
+    <script defer src="/operator-metrics.js"></script>
+}
+<header class="masthead">
+    <img class="masthead-logo" src="/timtek-logo.png" width="56" alt="Timtek Systems logo">
+    <div class="masthead-intro">
+        <p class="eyebrow">Timtek Fibbage</p>
+        <h1>Server metrics</h1>
+    </div>
+</header>
+<main class="operator-dashboard operator-metrics">
+    <nav class="operator-nav" aria-label="Operator dashboards">
+        <a href="/admin/games">Game dashboard</a>
+        <a href="/admin/metrics" aria-current="page">Metrics</a>
+    </nav>
+    <p id="metrics-status" class="operator-note" role="status">Collecting the first sample...</p>
+    <p class="operator-note">Charts show a rolling 15-minute window while this page is open. Samples stay in memory and are not saved to disk.</p>
+    <section aria-labelledby="capacity-heading">
+        <h2 id="capacity-heading">Application capacity</h2>
+        <div class="metric-gauges">
+            <article class="metric-gauge-card">
+                <h3>Rooms</h3>
+                <svg class="metric-gauge" viewBox="0 0 120 120" role="img" aria-label="Active rooms">
+                    <circle class="metric-gauge-track" cx="60" cy="60" r="44"></circle>
+                    <circle class="metric-gauge-value" data-gauge="rooms" cx="60" cy="60" r="44"></circle>
+                    <text id="rooms-gauge-value" x="60" y="66">0</text>
+                </svg>
+                <p><span id="rooms-total">0</span> / <span id="rooms-limit">—</span> rooms</p>
+            </article>
+            <article class="metric-gauge-card">
+                <h3>Online players</h3>
+                <p id="players-total" class="metric-reading">0</p>
+                <p>Current connected seats</p>
+            </article>
+            <article class="metric-gauge-card">
+                <h3>SignalR connections</h3>
+                <svg class="metric-gauge" viewBox="0 0 120 120" role="img" aria-label="SignalR connections">
+                    <circle class="metric-gauge-track" cx="60" cy="60" r="44"></circle>
+                    <circle class="metric-gauge-value" data-gauge="connections" cx="60" cy="60" r="44"></circle>
+                    <text id="connections-gauge-value" x="60" y="66">0</text>
+                </svg>
+                <p><span id="connections-total">0</span> / <span id="connections-limit">—</span> connections</p>
+            </article>
+            <article class="metric-gauge-card">
+                <h3>Process CPU</h3>
+                <svg class="metric-gauge" viewBox="0 0 120 120" role="img" aria-label="Process CPU usage">
+                    <circle class="metric-gauge-track" cx="60" cy="60" r="44"></circle>
+                    <circle class="metric-gauge-value" data-gauge="cpu" cx="60" cy="60" r="44"></circle>
+                    <text id="cpu-gauge-value" x="60" y="66">—</text>
+                </svg>
+                <p>Percent of total processor capacity</p>
+            </article>
+        </div>
+        <p class="operator-note">Room and connection gauges show configured application limits, not tested server capacity.</p>
+    </section>
+    <div class="metric-chart-grid">
+        <section>
+            <h2>Rooms by phase</h2>
+            <svg id="phase-chart" class="metric-chart phase-chart" viewBox="0 0 640 250" role="img" aria-label="Active rooms by game phase"></svg>
+        </section>
+        <section>
+            <h2>Active rooms</h2>
+            <svg id="rooms-chart" class="metric-chart" viewBox="0 0 640 250" role="img" aria-label="Active rooms over time" data-metric-label="Active rooms over time"></svg>
+            <p class="metric-chart-range" id="rooms-chart-range"></p>
+        </section>
+        <section>
+            <h2>Online players</h2>
+            <svg id="players-chart" class="metric-chart" viewBox="0 0 640 250" role="img" aria-label="Online players over time" data-metric-label="Online players over time"></svg>
+            <p class="metric-chart-range" id="players-chart-range"></p>
+        </section>
+        <section>
+            <h2>SignalR connections</h2>
+            <svg id="connections-chart" class="metric-chart" viewBox="0 0 640 250" role="img" aria-label="SignalR connections over time" data-metric-label="SignalR connections over time"></svg>
+            <p class="metric-chart-range" id="connections-chart-range"></p>
+        </section>
+        <section>
+            <h2>Process CPU</h2>
+            <svg id="cpu-chart" class="metric-chart" viewBox="0 0 640 250" role="img" aria-label="Process CPU usage over time" data-metric-label="Process CPU usage over time"></svg>
+            <p class="metric-chart-range" id="cpu-chart-range"></p>
+        </section>
+        <section>
+            <h2>Process working set</h2>
+            <p id="working-set-current" class="metric-reading">Waiting for sample...</p>
+            <svg id="memory-chart" class="metric-chart" viewBox="0 0 640 250" role="img" aria-label="Process working set over time" data-metric-label="Process working set over time"></svg>
+            <p class="metric-chart-range" id="memory-chart-range"></p>
+        </section>
+    </div>
+    <section>
+        <h2>Process uptime</h2>
+        <p id="process-uptime" class="metric-reading">Waiting for sample...</p>
+    </section>
+</main>

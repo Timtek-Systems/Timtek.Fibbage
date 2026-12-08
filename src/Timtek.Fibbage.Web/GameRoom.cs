@@ -4,7 +4,7 @@ namespace Timtek.Fibbage.Web;
 
 internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, TimeProvider timeProvider, Func<Guid, Task> notify)
 {
-    private const int ConnectionCapacity = 48;
+    internal const int ConnectionCapacity = 48;
     private readonly object gate = new();
     private readonly Dictionary<Guid, HashSet<string>> connections = [];
     private GameState state = new();
@@ -39,6 +39,14 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
         lock (gate)
         {
             return expired ? null : OperatorGameView.Summarize(Id, state);
+        }
+    }
+
+    internal OperatorRoomMetrics GetOperatorMetrics()
+    {
+        lock (gate)
+        {
+            return new OperatorRoomMetrics(state.Phase, state.Players.Count(player => player.Online), connectionCount);
         }
     }
 

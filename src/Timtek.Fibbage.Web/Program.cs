@@ -41,6 +41,7 @@ builder.Services.AddSignalR().AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter<GamePhase>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(Random.Shared);
+builder.Services.AddSingleton<OperatorMetrics>();
 var operatorAccess = new OperatorAccess(builder.Configuration["OperatorDashboard:ProxyKey"]);
 builder.Services.AddSingleton(operatorAccess);
 builder.Services.AddSingleton(services =>
