@@ -120,6 +120,77 @@ npm ci --prefix .\src\Timtek.Fibbage.Web
 npm run smoke --prefix .\src\Timtek.Fibbage.Web
 ```
 
+### Load test a running server
+
+`tests\Timtek.Fibbage.LoadTests` is a separate .NET 11 console test project. It
+targets an already-running server; it does not start one or run automatically
+with the unit specs. Each simulated player opens a room page to obtain its own
+seat cookie, connects through SignalR over WebSockets, joins, readies, and
+fetches its own `GameView` on state-change notifications. During every round it
+submits a unique bluff and votes for an eligible answer, never its own bluff.
+The server's real phase timers remain in effect.
+
+Start the local server in one PowerShell terminal:
+
+```powershell
+dotnet run --project .\src\Timtek.Fibbage.Web
+```
+
+In a second terminal, start with a small concurrent-room check:
+
+```powershell
+dotnet run --project .\tests\Timtek.Fibbage.LoadTests -- `
+    --rooms 2 --players 3 --rounds 2
+```
+
+For the full workload of 128 rooms, each with 24 players playing ten rounds:
+
+```powershell
+dotnet run --project .\tests\Timtek.Fibbage.LoadTests -- `
+    --rooms 128 --players 24 --rounds 10
+```
+
+The default endpoint is `http://localhost:5080/`. To target an authorized LAN
+host, add `--endpoint http://192.168.10.25:5080/` (replace the address). A base
+URL with a path prefix is supported, and HTTPS certificate validation remains
+enabled. The project never changes the target server's configuration.
+
+Room creation is paced at least 3.1 seconds apart to respect the site's
+20-per-minute limit. Every room is filled before any game starts, and every
+connection is retained until all games finish, so the full run reaches 3,072
+simultaneous seats. Preparation alone takes at least about 6.5 minutes at
+128 rooms, followed by roughly seven minutes of gameplay when submissions
+are prompt. Allow more time if the server is slow.
+
+Use `--help` for all options. Defaults are one room, twelve players per room,
+ten rounds, a 30-minute overall deadline (including preparation), and a
+15-second per-operation timeout. `--room-interval-seconds` can slow the ramp,
+`--duration-minutes` changes the deadline, and `--output` changes the results
+directory.
+
+`Ctrl+C`, the overall deadline, or the first room/player failure stops the
+workload and disconnects all test seats. Validation errors, HTTP `429`/`503`,
+unexpected disconnects, and missed round actions are failures, not automatic
+retries or successful games. Exit codes are `0` for success, `1` for a failure,
+`2` for invalid arguments, and `3` for cancellation/deadline expiry.
+
+The console shows occupancy, completed rooms, operation failures, and
+disconnects every five seconds. JSON and CSV reports go to the ignored
+`LoadTestResults` directory by default, with unique filenames for each run.
+They include the peak connection count, room identities and outcomes,
+operation counts, latency mean/p50/p95/p99/maximum, and failure details.
+Percentiles use the most recent 8,192 samples per operation; counts, means,
+and maxima cover the full run. Reports do not include seat cookies or command
+arguments.
+
+Test rooms remain on the server until its normal 30-minute unoccupied-room
+expiry; disconnecting does not delete them. Existing rooms also count toward
+the 128-room capacity, and other creation traffic shares the rate limit.
+Use an otherwise-empty experimental server for a full-capacity run. Watch the
+operator dashboards and server logs, and monitor the load-generator machine
+as well: either machine can become the bottleneck. For local dashboard access,
+run the `LocalOperator` profile and target `http://127.0.0.1:5081/`.
+
 The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules and MVP.
 The server loads the 2,076-question General Trivia bank (`questions.json`) and the
 themed packs from `src/Timtek.Fibbage.Web/Data/` at startup. Alternate answers record
@@ -272,3 +343,4 @@ depending on the exchange rate.
 | 2026-12-08 | Added site-wide browser security headers and a report-only content security policy. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Redesigned operator metrics as a compact, responsive dashboard. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a loopback-only local launch profile for previewing operator dashboards. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-08 | Added a configurable SignalR load-test project with paced room creation, full-game scenarios, cancellation, and JSON/CSV reports. | Pending | 131.99 | Pending | $1.32 |

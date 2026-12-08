@@ -10,5 +10,6 @@
     <PackageReference Include="TestableIO.System.IO.Abstractions.TestingHelpers" Version="22.3.0" />
     <ProjectReference Include="..\..\src\Timtek.Fibbage.Game\Timtek.Fibbage.Game.csproj" />
     <ProjectReference Include="..\..\src\Timtek.Fibbage.Web\Timtek.Fibbage.Web.csproj" />
+    <ProjectReference Include="..\Timtek.Fibbage.LoadTests\Timtek.Fibbage.LoadTests.csproj" />
   </ItemGroup>
 </Project>

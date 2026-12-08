@@ -2,4 +2,5 @@
   <Project Path="src/Timtek.Fibbage.Game/Timtek.Fibbage.Game.csproj" />
   <Project Path="src/Timtek.Fibbage.Web/Timtek.Fibbage.Web.csproj" />
   <Project Path="tests/Timtek.Fibbage.Specs/Timtek.Fibbage.Specs.csproj" />
+  <Project Path="tests/Timtek.Fibbage.LoadTests/Timtek.Fibbage.LoadTests.csproj" />
 </Solution>
