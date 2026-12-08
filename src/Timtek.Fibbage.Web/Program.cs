@@ -82,6 +82,7 @@ if (!File.Exists(signalrPath))
 
 var app = builder.Build();
 app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
