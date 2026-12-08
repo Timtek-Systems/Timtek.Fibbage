@@ -42,7 +42,7 @@ builder.Services.AddSignalR().AddJsonProtocol(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton<OperatorMetrics>();
-var operatorAccess = new OperatorAccess(builder.Configuration["OperatorDashboard:ProxyKey"]);
+var operatorAccess = new OperatorAccess(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(operatorAccess);
 builder.Services.AddSingleton(services =>
 {

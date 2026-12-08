@@ -5,7 +5,7 @@ const refreshStatus = document.getElementById("metrics-status");
 const snapshotUrl = new URL("/admin/metrics", window.location.origin);
 snapshotUrl.searchParams.set("handler", "Snapshot");
 const localTime = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "medium" });
-const gaugeCircumference = 2 * Math.PI * 44;
+const chartTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 const phaseLabels = {
     Lobby: "Lobby",
     Question: "Question",
@@ -16,13 +16,12 @@ const phaseLabels = {
     Finished: "Finished"
 };
 
-function updateGauge(name, value, maximum, displayValue) {
-    const circle = document.querySelector(`[data-gauge="${name}"]`);
-    const progress = value === null || maximum <= 0 ? 0 : Math.max(0, Math.min(1, value / maximum));
-    circle.style.strokeDasharray = `${gaugeCircumference}`;
-    circle.style.strokeDashoffset = `${gaugeCircumference * (1 - progress)}`;
-    circle.closest("svg").setAttribute("aria-label", `${displayValue} of ${maximum.toLocaleString()}`);
-    document.getElementById(`${name}-gauge-value`).textContent = displayValue;
+function updateCapacity(name, value, maximum) {
+    const meter = document.getElementById(`${name}-meter`);
+    meter.max = maximum;
+    meter.value = value;
+    document.getElementById(`${name}-total`).textContent = value.toLocaleString();
+    document.getElementById(`${name}-limit`).textContent = maximum.toLocaleString();
 }
 
 function svgElement(name, attributes = {}, textContent = "") {
@@ -32,35 +31,34 @@ function svgElement(name, attributes = {}, textContent = "") {
     return element;
 }
 
-function drawLineChart(chartId, rangeId, samples, key, maximum, formatter) {
+function drawLineChart(chartId, samples, key, maximum, formatter) {
     const chart = document.getElementById(chartId);
-    const range = document.getElementById(rangeId);
     chart.replaceChildren();
     const values = samples.map((sample, index) => ({ index, value: sample[key] }))
         .filter(point => Number.isFinite(point.value));
     if (values.length === 0) {
-        chart.append(svgElement("text", { x: 320, y: 125, class: "empty-chart" }, "Waiting for samples"));
-        range.textContent = "";
+        chart.setAttribute("aria-label", `${chart.dataset.metricLabel}; waiting for samples`);
+        chart.append(svgElement("text", { x: 160, y: 49, class: "empty-chart", "text-anchor": "middle" }, "Waiting for samples"));
         return;
     }
 
-    const width = 640;
-    const height = 250;
-    const left = 54;
-    const right = 12;
-    const top = 14;
-    const bottom = 28;
+    const width = 320;
+    const height = 90;
+    const left = 76;
+    const right = 6;
+    const top = 13;
+    const bottom = 10;
     const plotWidth = width - left - right;
     const plotHeight = height - top - bottom;
     const scale = Math.max(maximum, 1);
-    for (let index = 0; index <= 4; index++) {
-        const ratio = index / 4;
+    for (const ratio of [0, 0.5, 1]) {
         const y = top + plotHeight * ratio;
         chart.append(svgElement("line", {
             x1: left, y1: y, x2: width - right, y2: y, class: "chart-gridline"
         }));
+        if (ratio === 0.5) continue;
         chart.append(svgElement("text", {
-            x: left - 8, y: y + 4, class: "chart-axis-label", "text-anchor": "end"
+            x: left - 6, y: y + 4, class: "chart-axis-label", "text-anchor": "end"
         }, formatter(scale * (1 - ratio))));
     }
 
@@ -74,44 +72,31 @@ function drawLineChart(chartId, rangeId, samples, key, maximum, formatter) {
     if (values.length === 1) {
         const x = left + (samples.length < 2 ? 0 : values[0].index / (samples.length - 1) * plotWidth);
         const y = top + plotHeight - Math.max(0, values[0].value) / scale * plotHeight;
-        chart.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chart-point" }));
+        chart.append(svgElement("circle", { cx: x, cy: y, r: 3, class: "chart-point" }));
     }
-
-    range.replaceChildren(
-        document.createTextNode(localTime.format(new Date(samples[0].sampledAtUtc))),
-        document.createTextNode(" to "),
-        document.createTextNode(localTime.format(new Date(samples[samples.length - 1].sampledAtUtc))));
 }
 
 function maximumValue(samples, key) {
     return Math.max(1, ...samples.map(sample => Number(sample[key]) || 0));
 }
 
-function drawPhaseChart(phases) {
-    const chart = document.getElementById("phase-chart");
-    chart.replaceChildren();
-    const width = 640;
-    const height = 250;
-    const top = 14;
-    const bottom = 58;
-    const plotHeight = height - top - bottom;
-    const maximum = Math.max(1, ...phases.map(phase => phase.count));
-    const step = width / Math.max(phases.length, 1);
-    phases.forEach((phase, index) => {
-        const barWidth = step * .58;
-        const barHeight = phase.count / maximum * plotHeight;
-        const x = index * step + (step - barWidth) / 2;
-        const y = top + plotHeight - barHeight;
-        chart.append(svgElement("rect", {
-            x, y, width: barWidth, height: barHeight, rx: 4, class: "phase-bar"
-        }));
-        chart.append(svgElement("text", {
-            x: index * step + step / 2, y: height - 31, class: "phase-label"
-        }, phaseLabels[phase.phase] ?? phase.phase));
-        chart.append(svgElement("text", {
-            x: index * step + step / 2, y: y - 6, class: "phase-label"
-        }, `${phase.count}`));
+function renderPhaseBreakdown(phases, activeRooms) {
+    const breakdown = document.getElementById("phase-breakdown");
+    const rows = phases.map(phase => {
+        const row = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = phaseLabels[phase.phase] ?? phase.phase;
+        const meter = document.createElement("meter");
+        meter.className = "metric-meter";
+        meter.setAttribute("aria-hidden", "true");
+        meter.max = Math.max(activeRooms, 1);
+        meter.value = phase.count;
+        const count = document.createElement("strong");
+        count.textContent = phase.count.toLocaleString();
+        row.append(label, meter, count);
+        return row;
     });
+    breakdown.replaceChildren(...rows);
 }
 
 function formatBytes(bytes) {
@@ -127,33 +112,34 @@ function formatUptime(seconds) {
 
 function render(snapshot) {
     const current = snapshot.current;
-    document.getElementById("rooms-total").textContent = current.activeRooms.toLocaleString();
-    document.getElementById("rooms-limit").textContent = snapshot.maximumRooms.toLocaleString();
+    const history = snapshot.history;
+    updateCapacity("rooms", current.activeRooms, snapshot.maximumRooms);
+    updateCapacity("connections", current.signalRConnections, snapshot.maximumConnections);
     document.getElementById("players-total").textContent = current.onlinePlayers.toLocaleString();
-    document.getElementById("connections-total").textContent = current.signalRConnections.toLocaleString();
-    document.getElementById("connections-limit").textContent = snapshot.maximumConnections.toLocaleString();
     document.getElementById("working-set-current").textContent = formatBytes(current.workingSetBytes);
     document.getElementById("process-uptime").textContent = formatUptime(snapshot.uptimeSeconds);
 
-    updateGauge("rooms", current.activeRooms, snapshot.maximumRooms, current.activeRooms.toLocaleString());
-    updateGauge("connections", current.signalRConnections, snapshot.maximumConnections, current.signalRConnections.toLocaleString());
     const cpu = current.cpuPercentage;
-    updateGauge("cpu", cpu, 100, cpu === null ? "—" : `${cpu.toFixed(1)}%`);
+    document.getElementById("cpu-current").textContent = cpu === null ? "\u2014" : `${cpu.toFixed(1)}%`;
+    document.getElementById("cpu-caption").textContent = cpu === null
+        ? "Waiting for a second sample" : "of total processor capacity";
 
-    drawPhaseChart(current.roomsByPhase);
-    drawLineChart("rooms-chart", "rooms-chart-range", snapshot.history, "activeRooms",
-        maximumValue(snapshot.history, "activeRooms"), value => `${value.toFixed(0)}`);
-    drawLineChart("players-chart", "players-chart-range", snapshot.history, "onlinePlayers",
-        maximumValue(snapshot.history, "onlinePlayers"), value => `${value.toFixed(0)}`);
-    drawLineChart("connections-chart", "connections-chart-range", snapshot.history, "signalRConnections",
-        maximumValue(snapshot.history, "signalRConnections"), value => `${value.toFixed(0)}`);
-    drawLineChart("cpu-chart", "cpu-chart-range", snapshot.history, "cpuPercentage", 100,
-        value => `${value.toFixed(0)}%`);
-    const maximumWorkingSet = Math.max(1, ...snapshot.history.map(point => point.workingSetBytes));
-    drawLineChart("memory-chart", "memory-chart-range", snapshot.history, "workingSetBytes", maximumWorkingSet,
-        value => formatBytes(value));
+    renderPhaseBreakdown(current.roomsByPhase, current.activeRooms);
+    drawLineChart("rooms-chart", history, "activeRooms", maximumValue(history, "activeRooms"), formatCount);
+    drawLineChart("players-chart", history, "onlinePlayers", maximumValue(history, "onlinePlayers"), formatCount);
+    drawLineChart("connections-chart", history, "signalRConnections", maximumValue(history, "signalRConnections"), formatCount);
+    drawLineChart("cpu-chart", history, "cpuPercentage", 100, value => `${value.toFixed(0)}%`);
+    drawLineChart("memory-chart", history, "workingSetBytes", maximumValue(history, "workingSetBytes"), formatBytes);
 
+    const first = new Date(history[0].sampledAtUtc);
+    const last = new Date(history[history.length - 1].sampledAtUtc);
+    document.getElementById("metrics-range").textContent = chartTime.formatRange(first, last);
+    refreshStatus.dataset.state = "live";
     refreshStatus.textContent = `Last sample: ${localTime.format(new Date(current.sampledAtUtc))}. Refreshing every five seconds.`;
+}
+
+function formatCount(count) {
+    return count.toLocaleString();
 }
 
 async function refresh() {
@@ -162,12 +148,14 @@ async function refresh() {
             cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000)
         });
         if ([401, 403, 404].includes(response.status)) {
+            refreshStatus.dataset.state = "stale";
             refreshStatus.textContent = "Operator access is no longer available.";
             return;
         }
         if (!response.ok) throw new Error(`Refresh returned HTTP ${response.status}`);
         render(await response.json());
     } catch (error) {
+        refreshStatus.dataset.state = "stale";
         refreshStatus.textContent = "Could not refresh metrics. Retrying.";
         console.warn("Could not refresh operator metrics.", error);
     } finally {
