@@ -55,7 +55,6 @@ public sealed class IndexModel(IServer server, IConfiguration configuration) : P
             return LocalRedirect(roomUrl.Value!);
         }
 
-        Response.Headers["Referrer-Policy"] = "no-referrer";
         BrowserSession.EnsureCookie(HttpContext);
         RoomCode = room.Id.ToString("N");
         GameEndpoint = roomUrl.Add("/game").Value;

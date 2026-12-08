@@ -338,6 +338,22 @@ async function openRoom(url, path, cookie) {
     return { client, cookie, html };
 }
 
+test("security headers cover pages, static assets, and backend errors through an HTTPS proxy", async t => {
+    const url = await startApp(t);
+    const authority = new URL(url).host;
+    for (const [path, status] of [["/", 200], ["/game.css", 200], ["/vendor/signalr.js", 200], ["/admin/games", 404]]) {
+        const response = await fetch(`${url}${path}`, { headers: { "X-Forwarded-Proto": "https" } });
+        assert.equal(response.status, status, path);
+        assert.equal(response.headers.get("x-content-type-options"), "nosniff", path);
+        assert.equal(response.headers.get("referrer-policy"), "no-referrer", path);
+        assert.ok(response.headers.get("permissions-policy"), path);
+        assert.equal(response.headers.get("content-security-policy"), null, path);
+        const policy = response.headers.get("content-security-policy-report-only");
+        assert.ok(policy?.includes(`connect-src 'self' data: wss://${authority};`), path);
+        await response.arrayBuffer();
+    }
+});
+
 test("two games have separate rosters, host controls, notifications, and deadlines", { timeout: 25_000 }, async t => {
     const url = await startApp(t);
     const first = await createRoom(url);
