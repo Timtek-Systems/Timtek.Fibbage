@@ -62,7 +62,7 @@
                         <strong>@score.Name</strong> &mdash; @score.Total pts @score.ScoreTieBreak
                         @if (score.RoundPoints is { } points)
                         {
-                            <small>+@points this round</small>
+                            <small>@points.ToString("+0;-0;0") this round</small>
                         }
                         @if (!score.Online)
                         {
