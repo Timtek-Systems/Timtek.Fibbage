@@ -677,6 +677,7 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     const startsAt = new Date(Date.now() + 300_000).toISOString();
     assert.equal(await scheduled.client.invoke("ScheduleStart", startsAt), null);
     const host = await joinRoom(playingPath, "Host <b>");
+    assert.match(host.html, /src="\/game\.js\?v=[\w-]+"/);
     const guest = await joinRoom(playingPath, "Guest");
     const third = await joinRoom(playingPath, "Third");
     assert.equal(await host.client.invoke("SetRounds", 1), null);
