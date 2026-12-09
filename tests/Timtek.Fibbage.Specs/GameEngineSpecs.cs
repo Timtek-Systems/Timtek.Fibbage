@@ -33,12 +33,18 @@ internal sealed class GameContextBuilder
     {
         Submissions = [HostSubmission]
     };
-    private readonly GameContext context = new()
+    private readonly FixedClock clock = new();
+    private readonly GameContext context;
+
+    internal GameContextBuilder()
     {
-        Engine = new GameEngine(new FixedClock(), new Random(12), [Question]),
-        State = new GameState { Players = [Host, Guest, Third], HostId = Host.Id },
-        Session = Host.Session
-    };
+        context = new GameContext
+        {
+            Engine = new GameEngine(clock, new Random(12), [Question]),
+            State = new GameState { Players = [Host, Guest, Third], HostId = Host.Id, HostOwnerId = Host.Id },
+            Session = Host.Session
+        };
+    }
 
     internal GameContextBuilder FirstPlayer()
     {
@@ -68,6 +74,101 @@ internal sealed class GameContextBuilder
     internal GameContextBuilder HostDisconnects()
     {
         context.Action = new SetPresence(Host.Session, false);
+        return this;
+    }
+
+    internal GameContextBuilder HostDisconnectsInProgress()
+    {
+        SetRound(GamePhase.Writing, GameContext.Now.AddSeconds(20));
+        context.Action = new SetPresence(Host.Session, false);
+        return this;
+    }
+
+    internal GameContextBuilder DelegatedHostReturns()
+    {
+        context.State = context.State with
+        {
+            Players = [Host with { Online = false }, Guest, Third],
+            HostId = Guest.Id,
+            HostOwnerId = Host.Id
+        };
+        context.Action = new SetPresence(Host.Session, true);
+        return this;
+    }
+
+    internal GameContextBuilder HostGraceExpires()
+    {
+        context.State = context.State with
+        {
+            Players = [Host with { Online = false }, Guest, Third],
+            HostId = Host.Id,
+            HostOwnerId = Host.Id,
+            HostGraceDeadlineUtc = GameContext.Now
+        };
+        context.Action = new Tick();
+        return this;
+    }
+
+    internal GameContextBuilder OwnerHasReconnectGrace()
+    {
+        context.State = context.State with
+        {
+            Players = [Host with { Online = false }, Guest, Third],
+            HostId = Host.Id,
+            HostOwnerId = Host.Id,
+            HostGraceDeadlineUtc = GameContext.Now.AddSeconds(60)
+        };
+        context.Action = new SetRounds(Guest.Session, 5);
+        return this;
+    }
+
+    internal GameContextBuilder FullLobbyWithOfflineOwner()
+    {
+        var players = Enumerable.Range(1, 23)
+            .Select(i => new Player(Guid.NewGuid(), Guid.NewGuid(), $"Guest {i}", Online: false))
+            .Prepend(Host with { Online = false })
+            .ToImmutableArray();
+        var newSession = Guid.NewGuid();
+        context.State = context.State with { Players = players, HostId = Host.Id, HostOwnerId = Host.Id };
+        context.Action = new Join(newSession, "New player");
+        return this;
+    }
+
+    internal GameContextBuilder CompletedGameWithOfflineOwner()
+    {
+        context.State = context.State with
+        {
+            Phase = GamePhase.Finished,
+            Players = [Host with { Online = false }, Guest, Third],
+            HostId = Guest.Id,
+            HostOwnerId = Host.Id
+        };
+        context.Action = new Reset(Guest.Session);
+        return this;
+    }
+
+    internal GameContextBuilder TransferHostToGuest()
+    {
+        context.Action = new TransferHost(Host.Session, Guest.Id);
+        return this;
+    }
+
+    internal GameContextBuilder GuestAttemptsToTransferHost()
+    {
+        context.Action = new TransferHost(Guest.Session, Third.Id);
+        return this;
+    }
+
+    internal GameContextBuilder TransferHostToOfflinePlayer()
+    {
+        context.State = context.State with { Players = [Host, Guest, Third with { Online = false }] };
+        context.Action = new TransferHost(Host.Session, Third.Id);
+        return this;
+    }
+
+    internal GameContextBuilder RelinquishHost()
+    {
+        context.Action = new RelinquishHost(Host.Session);
         return this;
     }
 
@@ -182,7 +283,8 @@ internal sealed class GameContextBuilder
         SetRound(GamePhase.Voting, deadline);
         context.State = context.State with
         {
-            RoundNumber = 2, Questions = [Question, Question],
+            RoundNumber = 2,
+            Questions = [Question, Question],
             Players = [Host with { VoteTimeMilliseconds = 4012 }, Guest, Third]
         };
         context.Action = new CastVote(Host.Session, 2, Truth.Id);
@@ -272,13 +374,17 @@ internal sealed class GameContextBuilder
 
     private void SetRound(GamePhase phase, DateTime deadline) => context.State = context.State with
     {
-        Phase = phase, DeadlineUtc = deadline, RoundNumber = 1, Questions = [Question],
+        Phase = phase,
+        DeadlineUtc = deadline,
+        RoundNumber = 1,
+        Questions = [Question],
         Round = phase == GamePhase.Writing ? Round with { Answers = [] } : Round
     };
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => GameContext.Now;
+        private DateTimeOffset now = GameContext.Now;
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }
 
@@ -330,7 +436,7 @@ internal class when_a_browser_reconnects_to_its_existing_seat : with_game_contex
     Establish context = () => Context = ContextBuilder.ReturningPlayer().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It restores_its_original_seat_without_displacing_the_host = () => Context.Result.State.Players[0].ShouldEqual(Context.State.Players[0] with { Online = true });
-    It leaves_the_current_host_in_place = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostId);
+    It should_restore_its_host_authority = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostOwnerId);
 }
 
 [Tags("GameEngine", "HostHandoff")]
@@ -338,7 +444,113 @@ internal class when_the_host_disconnects_while_other_players_remain : with_game_
 {
     Establish context = () => Context = ContextBuilder.HostDisconnects().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It hands_host_control_to_the_next_connected_player = () => Context.Result.State.HostId.ShouldEqual(Context.State.Players[1].Id);
+    It should_keep_ownership_during_the_grace_period = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostOwnerId);
+    It should_preserve_the_host_owner = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.State.Players[0].Id);
+    It should_start_a_sixty_second_grace_period = () => Context.Result.State.HostGraceDeadlineUtc.ShouldEqual(GameContext.Now.AddSeconds(60));
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_host_disconnects_during_a_game : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.HostDisconnectsInProgress().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_not_change_the_game_phase = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Writing);
+    It should_keep_the_owner_as_host_during_the_grace_period = () => Context.Result.State.HostId.ShouldEqual(Context.Result.State.HostOwnerId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_owner_reconnects_during_the_grace_period : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.OwnerHasReconnectGrace().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, new SetPresence(Context.State.Players[0].Session, true));
+    It should_clear_the_grace_deadline = () => Context.Result.State.HostGraceDeadlineUtc.ShouldBeNull();
+    It should_retain_host_control = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostOwnerId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_owners_grace_period_expires : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.HostGraceExpires().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_assign_the_first_online_player_as_acting_host = () => Context.Result.State.HostId.ShouldEqual(Context.State.Players[1].Id);
+    It should_keep_the_original_owner_reserved = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.State.Players[0].Id);
+    It should_clear_the_expired_grace_deadline = () => Context.Result.State.HostGraceDeadlineUtc.ShouldBeNull();
+    It should_record_the_reason_for_delegation = () => Context.Result.State.HostHistory.Last().Reason.ShouldEqual("GraceExpired");
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_owner_returns_after_host_authority_was_delegated : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.DelegatedHostReturns().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_restore_the_original_owner_as_host = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostOwnerId);
+    It should_restore_host_ownership = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.State.Players[0].Id);
+    It should_record_the_owners_return = () => Context.Result.State.HostHistory.Last().Reason.ShouldEqual("OwnerReturned");
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_an_offline_host_owner_is_reserved_in_a_full_lobby : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.FullLobbyWithOfflineOwner().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_not_evict_the_offline_owner = () => Context.Result.State.Players.ShouldContain(Context.State.Players[0]);
+    It should_retain_the_owners_reservation = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.State.Players[0].Id);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_play_again_host_resets_with_an_offline_owner : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.CompletedGameWithOfflineOwner().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_keep_the_owners_offline_seat = () => Context.Result.State.Players.ShouldContain(Context.State.Players[0]);
+    It should_keep_the_owner_reservation = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.State.HostOwnerId);
+    It should_preserve_the_acting_host = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_host_transfers_ownership_to_another_player : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.TransferHostToGuest().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_assign_host_authority_and_ownership_to_the_target = () => Context.Result.State.HostId.ShouldEqual(Context.State.Players[1].Id);
+    It should_record_an_explicit_transfer = () => Context.Result.State.HostHistory.Last().Reason.ShouldEqual("Transferred");
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_host_relinquishes_ownership : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.RelinquishHost().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_relinquish_to_the_next_connected_player = () => Context.Result.State.HostId.ShouldEqual(Context.State.Players[1].Id);
+    It should_record_relinquishment = () => Context.Result.State.HostHistory.Last().Reason.ShouldEqual("Relinquished");
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_a_guest_attempts_to_transfer_host_ownership : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.GuestAttemptsToTransferHost().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_reject_the_transfer = () => Context.Result.Error.ShouldNotBeNull();
+    It should_keep_the_owner_unchanged = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.State.HostOwnerId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_host_selects_an_offline_transfer_target : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.TransferHostToOfflinePlayer().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_reject_the_transfer = () => Context.Result.Error.ShouldNotBeNull();
+    It should_keep_the_host_unchanged = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostId);
 }
 
 [Tags("GameEngine")]

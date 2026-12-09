@@ -136,6 +136,41 @@ function renderStandings(view, finished) {
     byId("players").replaceChildren(...entries);
 }
 
+function renderHostControls(view, me, host) {
+    const owner = view.players.find(player => player.id === view.hostOwnerId);
+    const activeHost = view.players.find(player => player.id === view.host);
+    const graceSeconds = view.hostGraceDeadlineUtc
+        ? Math.max(0, Math.ceil((Date.parse(view.hostGraceDeadlineUtc) - Date.parse(view.serverUtc)) / 1000))
+        : null;
+    const hostStatus = owner && !owner.online
+        ? view.host === owner.id
+            ? `Host controls are reserved for ${owner.name} while they reconnect${graceSeconds === null ? "" : ` (${graceSeconds}s)`}.`
+            : `${activeHost?.name ?? "Another player"} is acting host. ${owner.name} will regain host controls when they reconnect.`
+        : "";
+    text("host-status", hostStatus);
+    show("host-status", Boolean(hostStatus));
+
+    const candidates = view.players.filter(player => player.online && player.id !== view.you);
+    const select = byId("host-target");
+    const currentTarget = select.value ?? "";
+    const optionIds = Array.from(select.options ?? [], option => option.value);
+    if (JSON.stringify(optionIds) !== JSON.stringify(candidates.map(player => player.id))) {
+        const options = candidates.map(player => {
+            const option = document.createElement("option");
+            option.value = player.id;
+            option.textContent = player.name;
+            return option;
+        });
+        select.replaceChildren(...options);
+        if (candidates.some(player => player.id === currentTarget)) select.value = currentTarget;
+    }
+
+    show("host-controls", Boolean(me) && Boolean(host));
+    select.disabled = actionPending || candidates.length === 0;
+    byId("transfer-host").disabled = actionPending || candidates.length === 0;
+    byId("relinquish-host").disabled = actionPending || candidates.length === 0;
+}
+
 function updateLobbyControls() {
     byId("round-count").disabled = actionPending && !savingRounds;
     byId("question-packs").disabled = actionPending || savingRounds;
@@ -204,6 +239,7 @@ function render(view) {
     show("start-form", Boolean(host) && inLobby);
     show("schedule-form", Boolean(host) && inLobby);
     show("reset", Boolean(host) && finished);
+    renderHostControls(view, me, host);
 
     if (!me && !inLobby) connectionStatus("A game is in progress. You can join when the lobby reopens.");
     else connectionStatus("");
@@ -453,6 +489,8 @@ byId("ready").addEventListener("click", () => {
     void submit("SetReady", !me.ready);
 });
 byId("reset").addEventListener("click", () => submit("Reset"));
+byId("transfer-host").addEventListener("click", () => submit("TransferHost", byId("host-target").value));
+byId("relinquish-host").addEventListener("click", () => submit("RelinquishHost"));
 setInterval(renderTimer, 200);
 
 connection.on("StateChanged", refresh);

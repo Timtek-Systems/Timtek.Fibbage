@@ -38,3 +38,9 @@ public sealed record class Tick : GameAction;
 
 /// <summary>Returns a completed game to the lobby.</summary>
 public sealed record class Reset(Guid Session) : GameAction;
+
+/// <summary>Transfers host ownership to another connected player.</summary>
+public sealed record class TransferHost(Guid Session, Guid PlayerId) : GameAction;
+
+/// <summary>Relinquishes host ownership to the next connected player.</summary>
+public sealed record class RelinquishHost(Guid Session) : GameAction;

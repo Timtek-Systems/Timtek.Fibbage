@@ -131,6 +131,14 @@
             <ol id="players"></ol>
             <button id="reset" type="button" hidden>Play again with this group</button>
         </section>
+        <section id="host-controls" aria-labelledby="host-controls-title" hidden>
+            <h2 id="host-controls-title">Host controls</h2>
+            <label for="host-target">Transfer host ownership to</label>
+            <select id="host-target"></select>
+            <button id="transfer-host" type="button" class="secondary">Transfer host</button>
+            <button id="relinquish-host" type="button" class="secondary">Relinquish host</button>
+        </section>
+        <p id="host-status" role="status" hidden></p>
         }
         <section id="rules" aria-labelledby="rules-title">
             <h2 id="rules-title">How to play</h2>

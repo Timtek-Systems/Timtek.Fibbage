@@ -304,6 +304,59 @@ test("the browser shows round input progress and reveals shared bluff authors wi
     assert.equal(bluff.textContent, "Bluff: Venus — by Ada, Grace");
 });
 
+test("the browser identifies an acting host and only shows host controls to that host", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const elements = new Map();
+    const byId = id => {
+        if (!elements.has(id)) {
+            const element = {
+                id, hidden: false, value: "", dataset: {}, children: [],
+                addEventListener() {},
+                append(...children) { this.children.push(...children); },
+                replaceChildren(...children) { this.children = children; }
+            };
+            if (id === "host-target") {
+                Object.defineProperty(element, "options", { get() { return this.children; } });
+            }
+            elements.set(id, element);
+        }
+        return elements.get(id);
+    };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() {
+            return {
+                on() {}, onreconnecting() {}, onreconnected() {}, onclose() {},
+                start: () => new Promise(() => {})
+            };
+        }
+    }
+    const renderHostControls = runInNewContext(`${script}\nrenderHostControls`, {
+        document: { getElementById: byId, createElement: () => ({}) },
+        signalR: { HubConnectionBuilder },
+        setInterval() {}
+    });
+    const view = {
+        you: "acting", host: "acting", hostOwnerId: "owner",
+        hostGraceDeadlineUtc: null, serverUtc: "2026-12-09T12:00:00Z",
+        players: [
+            { id: "owner", name: "Ada", online: false },
+            { id: "acting", name: "Grace", online: true },
+            { id: "guest", name: "Katherine", online: true }
+        ]
+    };
+    const me = view.players[1];
+    renderHostControls(view, me, true);
+    assert.equal(byId("host-controls").hidden, false);
+    assert.match(byId("host-status").textContent, /Grace is acting host/);
+    assert.deepEqual(byId("host-target").children.map(option => option.value), ["guest"]);
+
+    renderHostControls({ ...view, you: "guest" }, view.players[2], false);
+    assert.equal(byId("host-controls").hidden, true);
+    assert.equal(byId("host-status").hidden, false);
+});
+
 test("pack checkboxes display the name and question count, even for a disabled pack", async () => {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const labels = [];
@@ -555,7 +608,7 @@ test("two games have separate rosters, host controls, notifications, and deadlin
 
     try {
         const one = await joinRoom(first, "First host");
-        await joinRoom(first, "First guest");
+        const firstGuest = await joinRoom(first, "First guest");
         await joinRoom(first, "First player");
         assert.ok(one.html.includes(`${url}${first}`));
         // Drain this room's join notifications on the connection being observed.
@@ -588,6 +641,29 @@ test("two games have separate rosters, host controls, notifications, and deadlin
         assert.equal((await two.client.invoke("GetState")).phase, "Writing");
         assert.equal(await one.client.invoke("SubmitBluff", 1, "An isolated bluff"), null);
         assert.equal((await two.client.invoke("GetState")).submitted, false);
+
+        await one.client.stop();
+        const refreshedHost = await openRoom(url, first, one.cookie);
+        browsers.push(refreshedHost);
+        assert.equal(await refreshedHost.client.invoke("Join", "First host"), null);
+        const refreshedState = await refreshedHost.client.invoke("GetState");
+        assert.equal(refreshedState.host, refreshedState.you);
+        assert.equal(refreshedState.hostOwnerId, refreshedState.you);
+        assert.equal(refreshedState.hostGraceDeadlineUtc, null);
+        assert.equal(refreshedState.hostHistory.at(-1).reason, "OwnerReturned");
+
+        const firstGuestState = await firstGuest.client.invoke("GetState");
+        assert.equal(await refreshedHost.client.invoke("TransferHost", firstGuestState.you), null);
+        const transferred = await firstGuest.client.invoke("GetState");
+        assert.equal(transferred.host, transferred.you);
+        assert.equal(transferred.hostOwnerId, transferred.you);
+        assert.equal(transferred.hostHistory.at(-1).reason, "Transferred");
+
+        assert.equal(await firstGuest.client.invoke("RelinquishHost"), null);
+        const relinquished = await firstGuest.client.invoke("GetState");
+        assert.notEqual(relinquished.host, relinquished.you);
+        assert.equal(relinquished.hostOwnerId, relinquished.host);
+        assert.equal(relinquished.hostHistory.at(-1).reason, "Relinquished");
     } finally {
         await Promise.all(browsers.map(({ client }) => client.stop()));
     }

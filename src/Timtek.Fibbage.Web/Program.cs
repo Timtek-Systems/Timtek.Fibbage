@@ -49,7 +49,8 @@ builder.Services.AddSingleton(services =>
     var engine = services.GetRequiredService<GameEngine>();
     var clock = services.GetRequiredService<TimeProvider>();
     var hub = services.GetRequiredService<IHubContext<GameHub, IGameClient>>();
-    return new GameRooms(engine, clock, id => hub.Clients.Group(id.ToString("N")).StateChanged());
+    var logger = services.GetRequiredService<ILogger<GameRoom>>();
+    return new GameRooms(engine, clock, id => hub.Clients.Group(id.ToString("N")).StateChanged(), logger);
 });
 builder.Services.AddHostedService<GameClock>();
 

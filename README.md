@@ -51,8 +51,14 @@ the network or firewall blocks inbound TCP port `5080`. For play on the host
 computer only, add `-- --urls http://localhost:5080` to the launch command.
 The game does not need internet access after dependencies are installed.
 
-The first player to join is host. The host picks a round count and can start manually
-once three players are connected, or choose a future date and time with **Schedule start**.
+The first player to join owns host. A short browser refresh or network interruption keeps
+host controls reserved for that player for 60 seconds. If they do not reconnect in time,
+the earliest connected player becomes acting host; the owner regains control automatically
+when they reconnect with the same browser profile. The current host can explicitly transfer
+ownership to a connected player or relinquish it to the next connected player.
+
+The host picks a round count and can start manually once three players are connected, or
+choose a future date and time with **Schedule start**.
 Under **Question packs**, the host can enable any combination of General Trivia, Harry
 Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, and The Avengers. General
 Trivia starts enabled; each themed pack has at least 100 questions. To play a single
@@ -71,11 +77,12 @@ the lobby stays open and the host can reschedule or start manually when enough p
 join. The host can replace or cancel a scheduled start, or start early.
 
 Different rooms can play at the same time. **Play again with this group** reopens the
-same room with its connected players; **Create game** starts a fresh lobby. Tabs in the
-same browser profile share one seat per room. Reconnect using the same room link and
-browser profile. Unoccupied rooms expire after 30 minutes, or 30 minutes after their
-scheduled start if one is pending. The server supports up to 128 rooms and accepts up
-to 20 creation requests per minute across the site.
+same room with its connected players and retains an offline host-owner seat; other offline
+players may be dropped. A host-owner seat is never replaced when a full lobby reuses offline
+seats. **Create game** starts a fresh lobby. Tabs in the same browser profile share one seat
+per room. Reconnect using the same room link and browser profile. Unoccupied rooms expire
+after 30 minutes, or 30 minutes after their scheduled start if one is pending. The server
+supports up to 128 rooms and accepts up to 20 creation requests per minute across the site.
 
 ### Preview the operator dashboards locally
 
@@ -343,6 +350,7 @@ depending on the exchange rate.
 | 2026-12-08 | Added site-wide browser security headers and a report-only content security policy. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Redesigned operator metrics as a compact, responsive dashboard. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a loopback-only local launch profile for previewing operator dashboards. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-09 | Kept host ownership through refreshes with reconnect grace, acting hosts, explicit handoff, and host-event logging. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a configurable SignalR load-test project with paced room creation, full-game scenarios, cancellation, and JSON/CSV reports. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Added abstention penalties, input progress, and early reveal, and made truth and bluff results easier to distinguish. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Discouraged selecting and copying game questions in the browser. | Pending | 131.99 | Pending | $1.32 |

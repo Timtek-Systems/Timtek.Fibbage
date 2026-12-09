@@ -20,6 +20,15 @@ public sealed record GameView(GamePhase Phase, DateTime ServerUtc, DateTime? Dea
 
     /// <summary>Number of questions in each available pack, keyed by pack ID.</summary>
     public ImmutableDictionary<string, int> QuestionPackCounts { get; init; } = ImmutableDictionary<string, int>.Empty;
+
+    /// <summary>Gets the persistent player who owns host authority.</summary>
+    public Guid? HostOwnerId { get; init; }
+
+    /// <summary>Gets when host authority will move to an acting host after the owner's disconnection.</summary>
+    public DateTime? HostGraceDeadlineUtc { get; init; }
+
+    /// <summary>Gets recent host ownership events for room diagnostics.</summary>
+    public ImmutableArray<HostChangeEvent> HostHistory { get; init; } = [];
 }
 
 /// <summary>Public status of a question pack.</summary>
