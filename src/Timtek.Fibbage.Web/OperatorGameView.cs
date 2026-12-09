@@ -16,7 +16,7 @@ internal sealed record OperatorRoomSummary(Guid Id, string? Host, GamePhase Phas
     };
 }
 
-internal sealed record OperatorBluff(string Author, string Text);
+internal sealed record OperatorSubmission(string Author, string Text);
 
 internal sealed record OperatorScore(string Name, bool Online, int Total, int? RoundPoints)
 {
@@ -25,7 +25,7 @@ internal sealed record OperatorScore(string Name, bool Online, int Total, int? R
 }
 
 internal sealed record OperatorGameView(OperatorRoomSummary Room, string? Category, string? Prompt,
-    ImmutableArray<OperatorBluff> Bluffs, ImmutableArray<OperatorScore> Scores, string? Truth, string? Explanation)
+    ImmutableArray<OperatorSubmission> Submissions, ImmutableArray<OperatorScore> Scores, string? Truth, string? Explanation)
 {
     internal static OperatorRoomSummary Summarize(Guid id, GameState state)
     {
@@ -40,13 +40,13 @@ internal sealed record OperatorGameView(OperatorRoomSummary Room, string? Catego
         var summary = Summarize(id, state);
         var round = state.Round;
         var revealed = state.Phase is GamePhase.Reveal or GamePhase.Intermission or GamePhase.Finished;
-        ImmutableArray<OperatorBluff> bluffs = round is null ? [] :
-            [.. from answer in round.Answers
-                join player in state.Players on answer.AuthorId equals (Guid?)player.Id
-                select new OperatorBluff(player.Name, answer.Text)];
+        ImmutableArray<OperatorSubmission> submissions = round is null ? [] :
+            [.. from submission in round.Submissions
+                join player in state.Players on submission.AuthorId equals player.Id
+                select new OperatorSubmission(player.Name, submission.Text)];
 
         var scores = state.Phase == GamePhase.Finished ? FinalScores(state) : CurrentScores(state, revealed ? round?.Points : null);
-        return new OperatorGameView(summary, round?.Question.Category, round?.Question.Prompt, bluffs, scores,
+        return new OperatorGameView(summary, round?.Question.Category, round?.Question.Prompt, submissions, scores,
             revealed ? round?.Question.CorrectAnswer : null, revealed ? round?.Question.Explanation : null);
     }
 

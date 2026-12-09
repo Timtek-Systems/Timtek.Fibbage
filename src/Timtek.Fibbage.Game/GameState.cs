@@ -23,15 +23,21 @@ public sealed record Player(Guid Id, Guid Session, string Name, bool Online = tr
     public long VoteTimeMilliseconds { get; init; }
 }
 
-/// <summary>A round answer. A null author identifies the truth.</summary>
-public sealed record Answer(Guid Id, string Text, Guid? AuthorId);
+/// <summary>A private response accepted from a player during writing.</summary>
+public sealed record Submission(Guid AuthorId, string Text);
+
+/// <summary>A voting option. An empty author list identifies the truth.</summary>
+public sealed record Answer(Guid Id, string Text, ImmutableArray<Guid> AuthorIds);
 
 /// <summary>A player's selection in the current round.</summary>
 public sealed record Vote(Guid PlayerId, Guid AnswerId);
 
 /// <summary>Private state for the current round.</summary>
 public sealed record Round(Question Question, ImmutableArray<Answer> Answers, ImmutableArray<Vote> Votes,
-    ImmutableDictionary<Guid, int> Points);
+    ImmutableDictionary<Guid, int> Points)
+{
+    public ImmutableArray<Submission> Submissions { get; init; } = [];
+}
 
 /// <summary>The scheduled start time for the lobby.</summary>
 public sealed record ScheduledStart(DateTime StartsAtUtc);

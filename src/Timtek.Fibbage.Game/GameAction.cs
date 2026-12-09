@@ -27,7 +27,7 @@ public sealed record class ScheduleStart(Guid Session, DateTimeOffset StartsAt) 
 /// <summary>Cancels a pending scheduled start.</summary>
 public sealed record class CancelScheduledStart(Guid Session) : GameAction;
 
-/// <summary>Submits a bluff for the current round.</summary>
+/// <summary>Submits an answer for the current round.</summary>
 public sealed record class SubmitBluff(Guid Session, int RoundNumber, string? Text) : GameAction;
 
 /// <summary>Votes for an answer in the current round.</summary>

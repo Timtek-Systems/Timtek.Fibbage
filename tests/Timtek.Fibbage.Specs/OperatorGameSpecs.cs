@@ -43,11 +43,14 @@ internal sealed class OperatorGameContextBuilder
         }
 
         var question = new Question("History", "What happened?", "The truth", "Why it happened");
-        var truth = new Answer(Guid.NewGuid(), question.CorrectAnswer, null);
-        var bluff = new Answer(Guid.NewGuid(), "A bluff", host.Id);
-        ImmutableArray<Answer> answers = phase == GamePhase.Writing ? [bluff] : [truth, bluff];
+        var truth = new Answer(Guid.NewGuid(), question.CorrectAnswer, []);
+        var bluff = new Answer(Guid.NewGuid(), "A bluff", [host.Id]);
+        ImmutableArray<Answer> answers = phase == GamePhase.Writing ? [] : [truth, bluff];
         var points = ImmutableDictionary<Guid, int>.Empty.Add(host.Id, 500);
-        var round = phase == GamePhase.Lobby ? null : new Round(question, answers, [], points);
+        var round = phase == GamePhase.Lobby ? null : new Round(question, answers, [], points)
+        {
+            Submissions = [new Submission(host.Id, bluff.Text)]
+        };
         var startsAt = new DateTime(2026, 12, 6, 13, 0, 0, DateTimeKind.Utc);
         var state = new GameState
         {
@@ -100,7 +103,8 @@ internal class when_an_operator_observes_the_writing_phase : with_operator_game_
     Establish context = () => Context = ContextBuilder.InPhase(GamePhase.Writing).Build();
     Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
     It should_show_the_current_question = () => Context.View.Prompt.ShouldEqual("What happened?");
-    It should_show_the_bluff_and_its_author = () => Context.View.Bluffs.Single().ShouldEqual(new OperatorBluff("Host", "A bluff"));
+    It should_show_the_submission_and_its_author = () =>
+        Context.View.Submissions.Single().ShouldEqual(new OperatorSubmission("Host", "A bluff"));
     It should_rank_players_by_score = () => Context.View.Scores.First().Name.ShouldEqual("Guest");
 }
 
@@ -110,7 +114,8 @@ internal class when_an_operator_observes_voting : with_operator_game_context
 {
     Establish context = () => Context = ContextBuilder.InPhase(GamePhase.Voting).Build();
     Because of = () => Context.View = OperatorGameView.Observe(Context.RoomId, Context.State);
-    It should_not_include_the_truth_among_the_bluffs = () => Context.View.Bluffs.Single().Text.ShouldEqual("A bluff");
+    It should_only_show_entered_responses_as_submissions = () =>
+        Context.View.Submissions.Single().Text.ShouldEqual("A bluff");
     It should_not_reveal_the_truth_before_voting_closes = () => Context.View.Truth.ShouldBeNull();
 }
 

@@ -17,9 +17,9 @@ Use the [Fibbage Design Spec](../docs/Fibbage/Fibbage%20Design%20Spec.md) for pr
 
 ## Gameplay conventions
 
-- Keep submissions hidden during the 30-second writing phase. For voting, show the shuffled truth and bluffs without revealing which is correct or who wrote each bluff. Players cannot vote for their own bluff and may abstain when the 20-second timer expires. The server reveals the truth, player choices, and points after voting.
-- Award 1,000 points for voting correctly and 500 points to a bluff's author per opponent fooled. Fast-vote and streak bonuses are optional, not part of baseline scoring. The final leaderboard shows total score, correct answers, players fooled, and best bluff.
-- The first matching bluff wins. Reject subsequent duplicates and bluffs matching the truth with the same retry message; compare ignoring case and surrounding whitespace.
+- Keep submissions hidden during the 30-second writing phase. Accept duplicate bluffs and submissions matching the primary correct answer or a listed alternate without revealing whether a submission was unique, duplicated, or correct. Compare ignoring case and surrounding whitespace.
+- For voting, shuffle the primary correct answer with one option per distinct bluff. Never show a correct variant as a separate option or reveal which answer is correct or who wrote each bluff before voting closes. Players cannot vote for a bluff they authored or co-authored and may abstain when the 20-second timer expires. The server then reveals the truth, player choices, and points.
+- Award 1,000 points for voting correctly and the full 500 points to each author of a bluff per opponent fooled. Players who submitted any correct answer cannot earn bluff-author points that round. Fast-vote and streak bonuses are optional, not part of baseline scoring. The final leaderboard shows total score, correct answers, players fooled, and best bluff.
 - The target experience is twelve colleagues joining on phones and finishing ten rounds in under fifteen minutes. Custom office question packs are a design goal; a pack editor and JSON import/export are optional expansions.
 
 ## Development cost tracking

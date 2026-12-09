@@ -40,7 +40,7 @@ public sealed record PlayerView(Guid Id, string Name, bool Online, bool Ready, i
 }
 
 /// <summary>An answer with per-player voting eligibility and post-vote authorship.</summary>
-public sealed record AnswerView(Guid Id, string Text, bool CanVote, Guid? AuthorId);
+public sealed record AnswerView(Guid Id, string Text, bool CanVote, ImmutableArray<Guid> AuthorIds);
 
 /// <summary>A choice disclosed only after voting closes.</summary>
 public sealed record ChoiceView(Guid PlayerId, Guid? AnswerId);

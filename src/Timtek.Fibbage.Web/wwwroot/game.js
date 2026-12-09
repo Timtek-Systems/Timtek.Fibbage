@@ -93,7 +93,8 @@ function renderAnswers(view) {
             return entry;
         }
 
-        const entry = item(`Bluff: ${answer.text} — by ${names.get(answer.authorId)}`);
+        const authors = answer.authorIds.map(id => names.get(id)).join(", ");
+        const entry = item(`Bluff: ${answer.text} — by ${authors}`);
         entry.className = "bluff";
         return entry;
     });
@@ -230,7 +231,7 @@ function render(view) {
 
     const writing = view.phase === "Writing";
     show("bluff-form", writing && !view.submitted);
-    const waiting = writing && view.submitted ? "Bluff submitted. Waiting for the other players."
+    const waiting = writing && view.submitted ? "Answer submitted. Waiting for the other players."
         : view.phase === "Voting" && view.voted ? "Vote recorded. Waiting for the reveal."
         : "";
     text("waiting", waiting);

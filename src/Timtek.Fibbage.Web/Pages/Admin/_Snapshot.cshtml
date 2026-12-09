@@ -26,17 +26,17 @@
             {
                 <p class="eyebrow">Round @room.RoundNumber / @room.TotalRounds &middot; @view.Category</p>
                 <p id="prompt">@prompt</p>
-                <h3>Submitted bluffs</h3>
-                @if (view.Bluffs.IsEmpty)
+                <h3>Submitted answers</h3>
+                @if (view.Submissions.IsEmpty)
                 {
-                    <p>No bluffs submitted.</p>
+                    <p>No answers submitted.</p>
                 }
                 else
                 {
                     <ul>
-                    @foreach (var bluff in view.Bluffs)
+                    @foreach (var submission in view.Submissions)
                     {
-                        <li><strong>@bluff.Author:</strong> @bluff.Text</li>
+                        <li><strong>@submission.Author:</strong> @submission.Text</li>
                     }
                     </ul>
                 }

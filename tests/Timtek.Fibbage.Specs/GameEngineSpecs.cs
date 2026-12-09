@@ -14,6 +14,7 @@ internal sealed class GameContext
     public Guid Session { get; set; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
+    public GameView OtherView { get; set; }
     public int ExpectedPlayerCountAfterJoining { get; set; }
     public long ExpectedVoteTimeMilliseconds { get; set; }
     public (string Name, int? Rank, string Note)[] ExpectedStandings { get; set; }
@@ -25,9 +26,13 @@ internal sealed class GameContextBuilder
     private static readonly Player Host = new(Guid.NewGuid(), Guid.NewGuid(), "Ada");
     private static readonly Player Guest = new(Guid.NewGuid(), Guid.NewGuid(), "Grace");
     private static readonly Player Third = new(Guid.NewGuid(), Guid.NewGuid(), "Katherine");
-    private static readonly Answer Truth = new(Guid.NewGuid(), Question.CorrectAnswer, null);
-    private static readonly Answer Bluff = new(Guid.NewGuid(), "Venus", Host.Id);
-    private static readonly Round Round = new(Question, [Truth, Bluff], [], ImmutableDictionary<Guid, int>.Empty);
+    private static readonly Answer Truth = new(Guid.NewGuid(), Question.CorrectAnswer, []);
+    private static readonly Answer Bluff = new(Guid.NewGuid(), "Venus", [Host.Id]);
+    private static readonly Submission HostSubmission = new(Host.Id, Bluff.Text);
+    private static readonly Round Round = new(Question, [Truth, Bluff], [], ImmutableDictionary<Guid, int>.Empty)
+    {
+        Submissions = [HostSubmission]
+    };
     private readonly GameContext context = new()
     {
         Engine = new GameEngine(new FixedClock(), new Random(12), [Question]),
@@ -77,6 +82,7 @@ internal sealed class GameContextBuilder
     {
         var deadline = expired ? GameContext.Now : GameContext.Now.AddSeconds(1);
         SetRound(GamePhase.Writing, deadline);
+        context.Session = Guest.Session;
         context.Action = new SubmitBluff(Guest.Session, 1, answer);
         return this;
     }
@@ -84,20 +90,56 @@ internal sealed class GameContextBuilder
     internal GameContextBuilder SubmitFinalBluff()
     {
         Submit("Saturn");
-        var thirdBluff = new Answer(Guid.NewGuid(), "Mars", Third.Id);
-        var round = Round with { Answers = Round.Answers.Add(thirdBluff) };
+        var thirdSubmission = new Submission(Third.Id, "Mars");
+        var round = context.State.Round with { Submissions = [HostSubmission, thirdSubmission] };
         context.State = context.State with { Round = round };
         context.ExpectedVotingDeadline = GameContext.Now.AddSeconds(20);
         return this;
     }
 
-    internal GameContextBuilder SubmitAgainstQuestion(string answer, string prompt, string correctAnswer, params string[] alternateAnswers)
+    internal GameContextBuilder SubmitFinalCorrectVariant()
     {
-        Submit(answer);
-        var question = Question with { Prompt = prompt, CorrectAnswer = correctAnswer, AlternateAnswers = [.. alternateAnswers] };
-        var truth = Truth with { Text = correctAnswer };
-        var round = Round with { Question = question, Answers = [truth, Bluff] };
+        Submit("  jOvE  ");
+        var question = Question with { AlternateAnswers = ["  Jove  ", "Planet Jupiter"] };
+        var round = context.State.Round with { Question = question };
         context.State = context.State with { Questions = [question], Round = round };
+        var duplicate = new SubmitBluff(Third.Session, 1, "  vEnUs  ");
+        context.State = context.Engine.Apply(context.State, duplicate).State;
+        return this;
+    }
+
+    internal GameContextBuilder TryVotingForCoauthoredBluff()
+    {
+        SubmitFinalCorrectVariant();
+        context.State = context.Engine.Apply(context.State, context.Action).State;
+        var sharedBluff = context.State.Round.Answers.Single(answer => answer.Text == Bluff.Text);
+        context.Session = Third.Session;
+        context.Action = new CastVote(Third.Session, 1, sharedBluff.Id);
+        return this;
+    }
+
+    internal GameContextBuilder ScoreSharedBluff()
+    {
+        SubmitFinalCorrectVariant();
+        var fourth = new Player(Guid.NewGuid(), Guid.NewGuid(), "Dorothy");
+        var players = context.State.Players.Add(fourth);
+        context.State = context.State with { Players = players };
+        var primary = new SubmitBluff(fourth.Session, 1, " jUPiter ");
+        context.State = context.Engine.Apply(context.State, primary).State;
+        context.State = context.Engine.Apply(context.State, context.Action).State;
+
+        var truth = context.State.Round.Answers.Single(answer => answer.Text == Question.CorrectAnswer);
+        var sharedBluff = context.State.Round.Answers.Single(answer => answer.Text == Bluff.Text);
+        var correctVote = new CastVote(Host.Session, 1, truth.Id);
+        context.State = context.Engine.Apply(context.State, correctVote).State;
+        foreach (var fooled in new[] { Guest, fourth })
+        {
+            var fooledVote = new CastVote(fooled.Session, 1, sharedBluff.Id);
+            context.State = context.Engine.Apply(context.State, fooledVote).State;
+        }
+
+        context.State = context.State with { DeadlineUtc = GameContext.Now };
+        context.Action = new Tick();
         return this;
     }
 
@@ -221,7 +263,7 @@ internal sealed class GameContextBuilder
     internal GameContextBuilder ViewDuringGame(GamePhase phase)
     {
         SetRound(phase, GameContext.Now.AddSeconds(1));
-        var round = Round with { Votes = [new Vote(Guest.Id, Truth.Id)] };
+        var round = context.State.Round with { Votes = [new Vote(Guest.Id, Truth.Id)] };
         context.State = context.State with { Round = round };
         return this;
     }
@@ -230,7 +272,8 @@ internal sealed class GameContextBuilder
 
     private void SetRound(GamePhase phase, DateTime deadline) => context.State = context.State with
     {
-        Phase = phase, DeadlineUtc = deadline, RoundNumber = 1, Questions = [Question], Round = Round
+        Phase = phase, DeadlineUtc = deadline, RoundNumber = 1, Questions = [Question],
+        Round = phase == GamePhase.Writing ? Round with { Answers = [] } : Round
     };
 
     private sealed class FixedClock : TimeProvider
@@ -321,7 +364,7 @@ internal class when_a_player_submits_a_valid_bluff : with_game_context
 {
     Establish context = () => Context = ContextBuilder.Submit("Saturn").Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It records_the_bluff = () => Context.Result.State.Round.Answers.Last().Text.ShouldEqual("Saturn");
+    It records_the_bluff = () => Context.Result.State.Round.Submissions.Last().Text.ShouldEqual("Saturn");
 }
 
 [Subject(typeof(GameEngine))]
@@ -338,38 +381,79 @@ internal class when_the_last_player_submits_a_bluff_before_the_deadline : with_g
 internal class when_a_player_submits_a_duplicate_bluff_with_different_capitalization : with_game_context
 {
     Establish context = () => Context = ContextBuilder.Submit("  vEnUs ").Build();
-    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It requires_a_different_bluff = () => Context.Result.Error.ShouldNotBeNull();
+    Because of = () =>
+    {
+        Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+        Context.View = Context.Engine.View(Context.Result.State, Context.Session);
+        var otherPlayer = Context.State.Players[2];
+        Context.OtherView = Context.Engine.View(Context.Result.State, otherPlayer.Session);
+    };
+    It should_accept_the_submission_without_feedback = () => Context.Result.Error.ShouldBeNull();
+    It should_mark_the_player_as_submitted = () => Context.View.Submitted.ShouldBeTrue();
+    It should_keep_answers_hidden_from_other_players = () => Context.OtherView.Answers.ShouldBeEmpty();
+    It should_not_mark_a_different_player_as_submitted = () => Context.OtherView.Submitted.ShouldBeFalse();
 }
 
 [Tags("GameEngine")]
 internal class when_a_player_submits_the_truth_as_a_bluff : with_game_context
 {
     Establish context = () => Context = ContextBuilder.Submit("jUPiter").Build();
-    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It declines_the_submission = () => Context.Result.Error.ShouldNotBeNull();
+    Because of = () =>
+    {
+        Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+        Context.View = Context.Engine.View(Context.Result.State, Context.Session);
+    };
+    It should_accept_the_submission_without_feedback = () => Context.Result.Error.ShouldBeNull();
+    It should_mark_the_player_as_submitted = () => Context.View.Submitted.ShouldBeTrue();
 }
 
 [Tags("GameEngine")]
-internal class when_a_player_submits_a_shortened_correct_name_as_a_bluff : with_game_context
+internal class when_the_final_submission_is_a_correct_variant_after_duplicate_bluffs : with_game_context
 {
-    Establish context = () => Context = ContextBuilder
-        .SubmitAgainstQuestion("  jEsSiCa  ", "Who is Paul Atreides's mother?", "Lady Jessica", "Jessica", "Jessica Atreides").Build();
-    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It should_use_the_same_retry_message_as_for_a_duplicate_bluff = () =>
-        Context.Result.Error.ShouldEqual("That answer is unavailable. Try a different bluff.");
-    It should_not_add_the_alternate_answer_to_the_voting_choices = () =>
-        Context.Result.State.Round.Answers.ShouldEqual(Context.State.Round.Answers);
+    Establish context = () => Context = ContextBuilder.SubmitFinalCorrectVariant().Build();
+    Because of = () =>
+    {
+        Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+        Context.View = Context.Engine.View(Context.Result.State, Context.Session);
+    };
+    It should_accept_the_submission_without_feedback = () => Context.Result.Error.ShouldBeNull();
+    It should_mark_the_player_as_submitted = () => Context.View.Submitted.ShouldBeTrue();
+    It should_open_voting_immediately = () => Context.View.Phase.ShouldEqual(GamePhase.Voting);
+    It should_show_only_the_primary_truth_and_one_shared_bluff = () =>
+        Context.View.Answers.Select(answer => answer.Text).Order().ToArray().ShouldEqual(new[] { "Jupiter", "Venus" });
+    It should_allow_the_correct_variant_submitter_to_vote_for_the_primary_answer = () =>
+        Context.View.Answers.Single(answer => answer.Text == "Jupiter").CanVote.ShouldBeTrue();
 }
 
 [Tags("GameEngine")]
-internal class when_a_player_bluffs_with_another_factually_correct_answer : with_game_context
+internal class when_a_coauthor_attempts_to_vote_for_their_shared_bluff : with_game_context
 {
-    Establish context = () => Context = ContextBuilder
-        .SubmitAgainstQuestion("7", "Name an odd prime smaller than 10.", "3", "5", "7").Build();
+    Establish context = () => Context = ContextBuilder.TryVotingForCoauthoredBluff().Build();
+    Because of = () =>
+    {
+        Context.View = Context.Engine.View(Context.State, Context.Session);
+        Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    };
+    It should_mark_the_shared_bluff_ineligible = () =>
+        Context.View.Answers.Single(answer => answer.Text == "Venus").CanVote.ShouldBeFalse();
+    It should_reject_the_vote = () => Context.Result.Error.ShouldNotBeNull();
+    It should_not_record_the_vote = () => Context.Result.State.Round.Votes.ShouldBeEmpty();
+}
+
+[Tags("GameEngine")]
+internal class when_two_opponents_are_fooled_by_a_shared_bluff : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.ScoreSharedBluff().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It should_reject_the_other_correct_answer = () =>
-        Context.Result.Error.ShouldEqual("That answer is unavailable. Try a different bluff.");
+    It should_award_the_first_author_full_bluff_points_alongside_correct_vote_points = () =>
+        Context.Result.State.Players[0].Score.ShouldEqual(2000);
+    It should_award_the_other_author_full_bluff_points_minus_the_missed_vote_penalty = () =>
+        Context.Result.State.Players[2].Score.ShouldEqual(500);
+    It should_count_both_fooled_opponents_for_each_author = () =>
+        Context.Result.State.Players.Select(player => player.Fooled).ShouldEqual(new[] { 2, 0, 2, 0 });
+    It should_not_award_bluff_points_to_either_correct_submitter = () =>
+        Context.Result.State.Players.Where(player => player.Name is "Grace" or "Dorothy").Sum(player => player.Score)
+            .ShouldEqual(0);
 }
 
 [Tags("GameEngine")]
@@ -454,7 +538,7 @@ internal class when_a_browser_views_a_round_during_voting : with_game_context
 {
     Establish context = () => Context = ContextBuilder.ViewDuringGame(GamePhase.Voting).Build();
     Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
-    It hides_all_authorship = () => Context.View.Answers.All(answer => answer.AuthorId is null).ShouldBeTrue();
+    It hides_all_authorship = () => Context.View.Answers.All(answer => answer.AuthorIds.IsEmpty).ShouldBeTrue();
     It hides_the_correct_answer_id = () => Context.View.CorrectAnswerId.ShouldBeNull();
     It hides_existing_choices = () => Context.View.Choices.ShouldBeEmpty();
     It marks_the_players_own_bluff_ineligible = () => Context.View.Answers.Single(answer => answer.Text == "Venus").CanVote.ShouldBeFalse();

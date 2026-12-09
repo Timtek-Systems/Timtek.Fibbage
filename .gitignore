@@ -3,6 +3,7 @@ obj/
 node_modules/
 .vs/
 NCrunchResults/
+LoadTestResults/
 *.user
 .NCrunch_*/
 App_Data/
