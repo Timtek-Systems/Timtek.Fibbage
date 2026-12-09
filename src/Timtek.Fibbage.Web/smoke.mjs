@@ -877,8 +877,9 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(lobby.you, lobby.host);
         assert.deepEqual(lobby.questionPacks.map(({ name, enabled }) => [name, enabled]), [
             ["General Trivia", true], ["Harry Potter", false], ["Dune", false], ["Star Wars", false], ["Star Trek", false],
-            ["The Simpsons", false], ["Futurama", false], ["The Avengers", false]
+            ["The Simpsons", false], ["Futurama", false], ["The Avengers", false], ["Astronomy", false]
         ]);
+        assert.ok(lobby.questionPackCounts.astronomy >= 500, "Astronomy should have at least 500 questions");
         assert.ok(lobby.questionPacks.every(pack => Object.keys(pack).sort().join(",") === "enabled,id,name"));
         assert.ok(await guest.client.invoke("Start"));
         assert.ok(await guest.client.invoke("SetRounds", 1));
@@ -952,11 +953,11 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(scheduledError, null);
         assert.equal(updated.phase, "Lobby");
         assert.deepEqual(updated.scheduledStart, scheduled.scheduledStart);
-        assert.equal(await host.client.invoke("SetPackEnabled", "dune", true), null);
+        assert.equal(await host.client.invoke("SetPackEnabled", "astronomy", true), null);
         assert.equal(await host.client.invoke("SetPackEnabled", "star-wars", false), null);
         const started = await waitForPhase(guest, "Question");
         assert.equal(started.totalRounds, 5);
-        assert.equal(started.category, "Dune");
+        assert.equal(started.category, "Astronomy");
         assert.equal(started.scheduledStart, null);
         assert.ok(await host.client.invoke("SetRounds", 10));
         assert.ok(await host.client.invoke("SetPackEnabled", "star-trek", true));

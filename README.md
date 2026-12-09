@@ -60,8 +60,9 @@ ownership to a connected player or relinquish it to the next connected player.
 The host picks a round count and can start manually once three players are connected, or
 choose a future date and time with **Schedule start**.
 Under **Question packs**, the host can enable any combination of General Trivia, Harry
-Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, and The Avengers. General
-Trivia starts enabled; each themed pack has at least 100 questions. To play a single
+Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, The Avengers, and Astronomy.
+General Trivia starts enabled; each themed pack has at least 100 questions, and Astronomy
+has more than 500. To play a single
 theme, enable it first, then turn off General Trivia. At least one pack must stay enabled.
 
 Everyone in the lobby sees the planned round count and enabled packs. The host can
@@ -357,3 +358,4 @@ depending on the exchange rate.
 | 2026-12-09 | Updated the game requirements for duplicate bluffs and correct-answer submissions ([#8](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/8)). | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Implemented silent acceptance of duplicate and correct submissions, grouped voting options, and full points for each shared bluff author. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Integrated shared bluffs and correct-answer submissions with round progress, early reveal, and abstention penalties on `develop`. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-09 | Added an optional Astronomy question pack with 528 questions. | Pending | 131.99 | Pending | $1.32 |
