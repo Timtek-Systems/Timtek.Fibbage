@@ -112,7 +112,8 @@ or
 Responses remain hidden.
 
 The countdown stays visible until everyone has submitted or time runs out,
-whichever comes first. Voting then opens immediately.
+whichever comes first. The scores panel shows a check mark next to each player
+who has submitted. Voting then opens immediately.
 
 ---
 
@@ -149,7 +150,9 @@ Restrictions:
 - Cannot vote for own answer
 - Can abstain if time expires
 
-Countdown = 20 seconds.
+Players have up to 20 seconds to vote. The scores panel shows a check mark next
+to each player who has voted, without showing their choice. The round reveals
+as soon as everyone has voted or the timer runs out.
 
 ---
 
@@ -200,6 +203,11 @@ Your answer selected by 4 players:
 ```
 4 × 500 = 2000 points
 ```
+
+## Abstention
+
+Deduct 500 points for missing the bluff deadline and 500 points for missing the
+voting deadline. Both penalties apply if a player misses both.
 
 ---
 

@@ -99,7 +99,27 @@ li { margin-block: .4rem; }
 li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
 #answers button { text-transform: uppercase; }
 li small { display: block; color: #445273; }
-.truth { font-weight: 600; color: #165532; }
+#answers :is(.truth, .bluff) {
+    padding: .55rem .7rem;
+    border-radius: .4rem;
+}
+
+#answers .truth {
+    background: #165532;
+    color: #fff;
+    font-weight: 700;
+}
+
+#answers .bluff {
+    background: #eef2f8;
+    color: #293755;
+}
+
+.player-complete {
+    margin-inline-start: .4rem;
+    color: #165532;
+    font-weight: 700;
+}
 #error { color: #821f33; background: #ffeff2; border-radius: .4rem; padding: .75rem; }
 
 .operator-dashboard .operator-note { margin: 0; }

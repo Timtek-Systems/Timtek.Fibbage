@@ -29,6 +29,9 @@ public sealed record QuestionPackView(string Id, string Name, bool Enabled);
 public sealed record PlayerView(Guid Id, string Name, bool Online, bool Ready, int Score,
     int Correct, int Fooled, int RoundPoints, string? BestBluff, int BestBluffVotes)
 {
+    /// <summary>Indicates that this player supplied the input requested in the current phase.</summary>
+    public bool InputComplete { get; init; }
+
     /// <summary>Gets the final place, shared by players who remain tied.</summary>
     public int? FinalRank { get; init; }
 

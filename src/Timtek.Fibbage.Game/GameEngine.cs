@@ -10,6 +10,7 @@ public sealed class GameEngine
     private const int MaximumRounds = 10;
     private const int CorrectVotePoints = 1000;
     private const int FooledPlayerPoints = 500;
+    private const int AbstentionPenalty = 500;
     private static readonly TimeSpan VotingWindow = TimeSpan.FromSeconds(20);
     private readonly TimeProvider timeProvider;
     private readonly Random random;
@@ -150,8 +151,17 @@ public sealed class GameEngine
         return [.. players.Select(player =>
         {
             var roundPoints = points.GetValueOrDefault(player.Id);
+            var complete = state.Phase switch
+            {
+                GamePhase.Writing => state.Round!.Answers.Any(answer => answer.AuthorId == player.Id),
+                GamePhase.Voting => state.Round!.Votes.Any(vote => vote.PlayerId == player.Id),
+                _ => false
+            };
             return new PlayerView(player.Id, player.Name, player.Online,
-                player.Ready, player.Score, player.Correct, player.Fooled, roundPoints, null, 0);
+                player.Ready, player.Score, player.Correct, player.Fooled, roundPoints, null, 0)
+            {
+                InputComplete = complete
+            };
         })];
     }
 
@@ -411,11 +421,14 @@ public sealed class GameEngine
         var elapsed = VotingWindow - (deadline - now);
         var elapsedMilliseconds = Math.Max(0, elapsed.Ticks / TimeSpan.TicksPerMillisecond);
         var updated = player with { VoteTimeMilliseconds = player.VoteTimeMilliseconds + elapsedMilliseconds };
-        return new GameResult(state with
+        var votes = round.Votes.Add(vote);
+        var voting = state with
         {
             Players = state.Players.Replace(player, updated),
-            Round = round with { Votes = round.Votes.Add(vote) }
-        });
+            Round = round with { Votes = votes }
+        };
+        var next = votes.Length == state.Players.Length ? Reveal(voting, now) : voting;
+        return new GameResult(next);
     }
 
     private static GameResult ResetGame(GameState state, Reset action)
@@ -522,6 +535,8 @@ public sealed class GameEngine
             var vote = votesByPlayer.GetValueOrDefault(player.Id);
             var correct = vote?.AnswerId == truth.Id;
             var earned = (correct ? CorrectVotePoints : 0) + fooled * FooledPlayerPoints;
+            if (bluff is null) earned -= AbstentionPenalty;
+            if (vote is null) earned -= AbstentionPenalty;
             var newBest = fooled > player.BestBluffVotes;
             points[player.Id] = earned;
             players[index] = player with

@@ -117,6 +117,22 @@ internal sealed class GameContextBuilder
         return this;
     }
 
+    internal GameContextBuilder FinalVote()
+    {
+        VotingEnds();
+        context.State = context.State with { DeadlineUtc = GameContext.Now.AddSeconds(15) };
+        context.Action = new CastVote(Host.Session, 1, Truth.Id);
+        return this;
+    }
+
+    internal GameContextBuilder VotingEndsWithoutGuestInput()
+    {
+        VotingEnds();
+        var round = context.State.Round with { Votes = [new Vote(Third.Id, Bluff.Id)] };
+        context.State = context.State with { Round = round };
+        return this;
+    }
+
     internal GameContextBuilder ValidVoteInSecondRound()
     {
         var elapsed = TimeSpan.FromMicroseconds(1_025_900);
@@ -378,11 +394,31 @@ internal class when_the_voting_deadline_passes_with_a_correct_vote_and_a_success
 {
     Establish context = () => Context = ContextBuilder.VotingEnds().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It awards_one_thousand_for_the_correct_vote = () => Context.Result.State.Players[1].Score.ShouldEqual(1000);
-    It awards_five_hundred_to_the_bluff_author = () => Context.Result.State.Players[0].Score.ShouldEqual(500);
-    It awards_nothing_to_the_fooled_voter = () => Context.Result.State.Players[2].Score.ShouldEqual(0);
+    It should_award_one_thousand_for_a_correct_vote_minus_the_missed_submission = () => Context.Result.State.Players[1].Score.ShouldEqual(500);
+    It should_offset_the_bluff_points_with_the_missed_vote_penalty = () => Context.Result.State.Players[0].Score.ShouldEqual(0);
+    It should_show_the_missed_submission_penalty_in_the_reveal = () =>
+        Context.Result.State.Round.Points[Context.State.Players[2].Id].ShouldEqual(-500);
     It remembers_the_successful_bluff = () => Context.Result.State.Players[0].BestBluff.ShouldEqual("Venus");
     It opens_the_reveal = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Reveal);
+}
+
+[Tags("GameEngine", "RoundTiming")]
+internal class when_the_last_player_votes_before_the_deadline : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.FinalVote().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_reveal_immediately = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Reveal);
+    It should_give_players_the_full_reveal_window = () =>
+        Context.Result.State.DeadlineUtc.ShouldEqual(GameContext.Now.AddSeconds(10));
+    It should_score_the_last_vote_and_the_successful_bluff = () => Context.Result.State.Players[0].Score.ShouldEqual(1500);
+}
+
+[Tags("GameEngine", "Abstention")]
+internal class when_a_player_misses_both_input_deadlines : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.VotingEndsWithoutGuestInput().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_deduct_five_hundred_points_for_each_missed_input = () => Context.Result.State.Players[1].Score.ShouldEqual(-1000);
 }
 
 [Tags("GameEngine")]
@@ -409,6 +445,8 @@ internal class when_a_browser_views_a_round_during_writing : with_game_context
     Establish context = () => Context = ContextBuilder.ViewDuringGame(GamePhase.Writing).Build();
     Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
     It withholds_all_answer_text = () => Context.View.Answers.ShouldBeEmpty();
+    It should_identify_who_submitted_without_showing_what_they_submitted = () =>
+        Context.View.Players.Where(player => player.InputComplete).Single().Id.ShouldEqual(Context.State.Players[0].Id);
 }
 
 [Tags("GameEngine")]
@@ -420,6 +458,8 @@ internal class when_a_browser_views_a_round_during_voting : with_game_context
     It hides_the_correct_answer_id = () => Context.View.CorrectAnswerId.ShouldBeNull();
     It hides_existing_choices = () => Context.View.Choices.ShouldBeEmpty();
     It marks_the_players_own_bluff_ineligible = () => Context.View.Answers.Single(answer => answer.Text == "Venus").CanVote.ShouldBeFalse();
+    It should_identify_who_voted_without_showing_what_they_chose = () =>
+        Context.View.Players.Where(player => player.InputComplete).Single().Id.ShouldEqual(Context.State.Players[1].Id);
 }
 
 [Tags("GameEngine")]
