@@ -5,7 +5,10 @@
 
 LAN Fibbage is a browser-based multiplayer bluffing game for 3-24 players on a local network.
 
-Players are presented with unusual questions whose answers they are unlikely to know. Each player submits a believable fake answer. The correct answer is then mixed with all submitted answers, and players attempt to identify the real one.
+Players are presented with unusual questions whose answers they are unlikely to
+know. Each player tries to submit a believable fake answer. The primary correct
+answer is mixed with one option per distinct bluff, and players attempt to
+identify the real one.
 
 Players score points by:
 
@@ -42,7 +45,7 @@ The game is intended for office environments, team events, lunch breaks and soci
 1. Question is presented
 2. Players invent fake answers
 3. Server collects responses
-4. Correct answer and all fake answers are shuffled
+4. The primary correct answer and one option per distinct bluff are shuffled
 5. Players vote on the answer they believe is correct
 6. Scores are awarded
 7. Results are shown
@@ -109,24 +112,27 @@ or
 
 > A capybara
 
-Responses remain hidden.
+Accept every response that meets the normal submission rules, including duplicate
+bluffs and responses matching the primary correct answer or a listed alternate
+correct answer. Acknowledge accepted submissions in the same way: do not tell
+the submitting player whether the response was unique, duplicated, or correct.
+Responses remain hidden during this phase.
 
 The countdown stays visible until everyone has submitted or time runs out,
 whichever comes first. Voting then opens immediately.
 
 ---
 
-## Reveal Phase
+## Voting Options
 
-Server combines:
+The server shows the primary correct answer alongside one voting option per
+distinct bluff. A submission matching the primary correct answer or a listed
+alternate does not create a bluff option.
+The primary correct answer is always shown, even if a player submitted an
+alternate. If multiple players submit the same bluff, they are all authors of
+the same option.
 
-Correct answer:
-
-> A cat
-
-with all submitted answers.
-
-Example list:
+Example list (the primary correct answer is "A cat"):
 
 - A cat
 - A trained ferret
@@ -136,7 +142,7 @@ Example list:
 - A goat
 - A fox
 
-Answers are shuffled.
+Answers are shuffled without identifying the correct answer or the bluff authors.
 
 ---
 
@@ -146,7 +152,8 @@ Players select one answer.
 
 Restrictions:
 
-- Cannot vote for own answer
+- Cannot vote for a bluff they authored or co-authored
+- Can vote for the primary correct answer even if they submitted it or an alternate
 - Can abstain if time expires
 
 Countdown = 20 seconds.
@@ -185,17 +192,21 @@ Reveal:
 
 ## Correct Answer
 
-1000 points
+1000 points for voting for the primary correct answer. Submitting a correct
+response does not itself award points.
 
 ---
 
 ## Fooling Another Player
 
-500 points per player fooled
+Each author receives the full 500 points per opponent who votes for their bluff.
+If a bluff has multiple authors, the points are not split. A player who
+submitted the primary correct answer or a listed alternate cannot earn any
+bluff-author points that round.
 
 Example:
 
-Your answer selected by 4 players:
+A bluff with two authors is selected by 4 opponents. Each author earns:
 
 ```
 4 × 500 = 2000 points
@@ -390,20 +401,22 @@ cookie.
 
 # Data Model
 
-- Each question pack stores category, prompt, correct answer, and explanation for
-  each question. The host can enable or disable packs in the lobby, keeping at least
-  one enabled. At the start of each round, the server draws from the enabled packs
-  and excludes prompts already shown in that game. It picks randomly from unseen
-  prompts or reuses the least recently shown eligible prompt if none are unseen.
+- Each question pack stores category, prompt, primary correct answer, explanation,
+  and any listed alternate correct answers for each question. The host can enable
+  or disable packs in the lobby, keeping at least one enabled. At the start of each
+  round, the server draws from the enabled packs and excludes prompts already shown
+  in that game. It picks randomly from unseen prompts or reuses the least recently
+  shown eligible prompt if none are unseen.
 - One question history is shared by all rooms and saved before each prompt is shown.
   It survives server restarts and identifies prompts by their text, ignoring case and
   surrounding whitespace. Only the installed, enabled packs supply questions, so a
   removed prompt can't be drawn while it is absent and a rewritten prompt counts as new.
 - A player seat has a public ID and display name, a private browser credential,
   connection and readiness status, and cumulative scoring statistics.
-- A round holds the question, answers, votes, and awarded points. Each voting
-  option has an opaque ID. Only after voting closes does the player view include
-  the ID of the correct answer, bluff authors, votes, and round points.
+- A round holds the question, submissions, voting options, votes, and awarded
+  points. Each voting option has an opaque ID, and a bluff option retains all
+  its authors. Only after voting closes does the player view include the ID of
+  the correct answer, bluff authors, votes, and round points.
 
 ---
 
@@ -420,14 +433,13 @@ Questions chosen specifically because:
 
 ---
 
-## Prevent Duplicate Answers
+## Compare Submitted Answers
 
-The first bluff is accepted. Later duplicates and bluffs that match the truth or a
-listed alternate correct answer are rejected with the same retry message, without
-disclosing why. Comparisons ignore capitalization and surrounding whitespace.
+Ignore capitalization and surrounding whitespace when grouping duplicate bluffs
+or comparing submissions against `correctAnswer` and `alternateAnswers`.
 Question packs may list `alternateAnswers` for spellings, shorter names, or other
-valid answers that the prompt allows. Only `correctAnswer` is shown as a voting
-choice; the game does not infer equivalence from a partial match.
+valid answers that the prompt allows. The game does not infer equivalence from
+a partial match.
 
 ---
 
@@ -499,3 +511,10 @@ Everything else is optional.
 Success criterion:
 
 > A group of twelve colleagues can join using their phones, complete ten rounds in under fifteen minutes, and spend most of the session accusing each other of writing the stupid answer they just fell for.
+
+## Acceptance Coverage
+
+Focused MSpec specs and the browser smoke test must verify that duplicate bluffs
+and correct-answer variants get the same submission confirmation as other
+responses. They must also verify the resulting voting options and scoring for
+duplicate authors and players who submitted a correct answer.

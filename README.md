@@ -194,7 +194,7 @@ run the `LocalOperator` profile and target `http://127.0.0.1:5081/`.
 The [design spec](docs/Fibbage/Fibbage%20Design%20Spec.md) describes the rules and MVP.
 The server loads the 2,076-question General Trivia bank (`questions.json`) and the
 themed packs from `src/Timtek.Fibbage.Web/Data/` at startup. Alternate answers record
-equivalent spellings, names and phrasings that the game rejects as bluffs.
+equivalent spellings, names and phrasings for the primary correct answer.
 
 ## Deploy with Docker
 
@@ -344,3 +344,4 @@ depending on the exchange rate.
 | 2026-12-08 | Redesigned operator metrics as a compact, responsive dashboard. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a loopback-only local launch profile for previewing operator dashboards. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a configurable SignalR load-test project with paced room creation, full-game scenarios, cancellation, and JSON/CSV reports. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-09 | Updated the game requirements for duplicate bluffs and correct-answer submissions ([#8](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/8)). | Pending | 131.99 | Pending | $1.32 |
