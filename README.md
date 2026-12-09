@@ -273,3 +273,4 @@ depending on the exchange rate.
 | 2026-12-08 | Redesigned operator metrics as a compact, responsive dashboard. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a loopback-only local launch profile for previewing operator dashboards. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Added abstention penalties, input progress, and early reveal, and made truth and bluff results easier to distinguish. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-09 | Discouraged selecting and copying game questions in the browser. | Pending | 131.99 | Pending | $1.32 |
