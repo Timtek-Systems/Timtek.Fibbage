@@ -92,7 +92,7 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
     padding: .2rem .5rem;
 }
 
-#prompt { overflow-wrap: anywhere; font-size: clamp(1.25rem, 5vw, 1.75rem); line-height: 1.25; margin: .4rem 0 1rem; }
+#prompt { -webkit-user-select: none; user-select: none; overflow-wrap: anywhere; font-size: clamp(1.25rem, 5vw, 1.75rem); line-height: 1.25; margin: .4rem 0 1rem; }
 #explanation { overflow-wrap: anywhere; }
 ol, ul { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
 li { margin-block: .4rem; }
