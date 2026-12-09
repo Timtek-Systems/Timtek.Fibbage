@@ -1,10 +1,11 @@
 @page
 @model Timtek.Fibbage.Web.Pages.IndexModel
+@addTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.ScriptTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
 @section Scripts {
     @if (Model.GameEndpoint is not null)
     {
         <script defer src="/vendor/signalr.js"></script>
-        <script defer src="/game.js"></script>
+        <script defer src="/game.js" asp-append-version="true"></script>
     }
 }
     <header class="masthead">
@@ -114,7 +115,7 @@
             <form id="bluff-form" hidden>
                 <label for="bluff">Your most believable fake answer</label>
                 <input id="bluff" maxlength="100" autocomplete="off" required>
-                <button>Submit bluff</button>
+                <button>Submit answer</button>
             </form>
             <p id="waiting" role="status" hidden></p>
             <div class="round-results">
@@ -136,9 +137,9 @@
             <p>Fibbage is a game where you make up believable answers to odd trivia questions, then try to spot the real answer among the bluffs. You score points for finding the truth and for each player you fool with your made-up answer.</p>
             <p>Join with a display name and mark yourself ready. The host can change the question packs and number of rounds until the game starts, whether it starts manually or on a schedule. A scheduled game starts only if at least three players are connected when the countdown ends.</p>
             <ol>
-                <li><strong>Write a bluff.</strong> You have up to 30 seconds to invent a believable fake answer. If it matches the truth or another bluff, try a different one. Voting opens as soon as everyone submits or time runs out.</li>
-                <li><strong>Spot the truth.</strong> The real answer is shuffled in with the bluffs. You have 20 seconds to pick the answer you think is true. You can&rsquo;t vote for your own bluff. If you don&rsquo;t vote, you abstain.</li>
-                <li><strong>Score points.</strong> Each round reveals the truth, who voted for what, and the points earned: 1,000 for picking the truth and 500 for each player fooled by your bluff.</li>
+                <li><strong>Write a bluff.</strong> You have up to 30 seconds to invent a believable fake answer. Your answer is accepted even if it matches the truth or someone else&rsquo;s bluff. Voting opens as soon as everyone submits or time runs out.</li>
+                <li><strong>Spot the truth.</strong> The primary correct answer is shuffled in with one copy of each distinct bluff. You have 20 seconds to pick the answer you think is true. You can&rsquo;t vote for a bluff you wrote or co-wrote. If you don&rsquo;t vote, you abstain.</li>
+                <li><strong>Score points.</strong> Earn 1,000 for voting for the truth and 500 for each opponent fooled by your bluff. If you share a bluff, each author earns the full points. Submitting a correct answer earns no bluff points.</li>
             </ol>
             <p>The highest total score at the end wins. If scores are equal, the shorter total voting time wins. A round without a vote counts as 20 seconds. Players with the same score and voting time share their place.</p>
         </section>

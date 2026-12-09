@@ -163,7 +163,7 @@ internal sealed class PlayerScenarioContextBuilder
     {
         var eligible = Guid.NewGuid();
         var own = Guid.NewGuid();
-        ImmutableArray<AnswerView> answers = [new(own, "Own bluff", false, null), new(eligible, "Eligible", true, null)];
+        ImmutableArray<AnswerView> answers = [new(own, "Own bluff", false, []), new(eligible, "Eligible", true, [])];
         var views = new List<GameView>();
         for (var round = 1; round <= 2; round++)
         {

@@ -81,19 +81,19 @@ public sealed class GameEngine
         var voting = state.Phase == GamePhase.Voting;
         var revealed = state.Phase is GamePhase.Reveal or GamePhase.Intermission;
         var finished = state.Phase == GamePhase.Finished;
-        var submitted = player is not null && round?.Answers.Any(answer => answer.AuthorId == player.Id) == true;
+        var submitted = player is not null && round?.Submissions.Any(submission => submission.AuthorId == player.Id) == true;
         var voted = player is not null && round?.Votes.Any(vote => vote.PlayerId == player.Id) == true;
 
         ImmutableArray<AnswerView> answers = voting || revealed
             ? [.. round!.Answers.Select(answer => new AnswerView(answer.Id, answer.Text,
-                voting && player is { Online: true } && !voted && answer.AuthorId != player.Id,
-                revealed ? answer.AuthorId : null))]
+                voting && player is { Online: true } && !voted && !answer.AuthorIds.Contains(player.Id),
+                revealed ? answer.AuthorIds : []))]
             : [];
         ImmutableArray<ChoiceView> choices = revealed
             ? [.. state.Players.Select(seat => new ChoiceView(seat.Id,
                 round!.Votes.FirstOrDefault(vote => vote.PlayerId == seat.Id)?.AnswerId))]
             : [];
-        var truth = revealed ? round!.Answers.Single(answer => answer.AuthorId is null).Id : (Guid?)null;
+        var truth = revealed ? round!.Answers.Single(answer => answer.AuthorIds.IsEmpty).Id : (Guid?)null;
 
         var seats = finished
             ? FinalStandings(state.Players)
@@ -361,27 +361,21 @@ public sealed class GameEngine
         }
 
         var round = state.Round!;
-        if (round.Answers.Any(answer => answer.AuthorId == player.Id))
+        if (round.Submissions.Any(submission => submission.AuthorId == player.Id))
         {
-            return new GameResult(state, "You have already submitted a bluff.");
+            return new GameResult(state, "You have already submitted an answer.");
         }
 
         var text = action.Text?.Trim();
         if (!IsValidText(text, 100))
         {
-            return new GameResult(state, "Enter a bluff between 1 and 100 characters.");
+            return new GameResult(state, "Enter an answer between 1 and 100 characters.");
         }
 
-        if (round.Answers.Any(answer => SameText(answer.Text, text))
-            || round.Question.AlternateAnswers.Any(answer => SameText(answer?.Trim(), text)))
-        {
-            return new GameResult(state, "That answer is unavailable. Try a different bluff.");
-        }
-
-        var bluff = new Answer(Guid.NewGuid(), text, player.Id);
-        var answers = round.Answers.Add(bluff);
-        var updated = state with { Round = round with { Answers = answers } };
-        var everyoneHasSubmitted = answers.Count(answer => answer.AuthorId.HasValue) == state.Players.Length;
+        var submission = new Submission(player.Id, text);
+        var submissions = round.Submissions.Add(submission);
+        var updated = state with { Round = round with { Submissions = submissions } };
+        var everyoneHasSubmitted = submissions.Length == state.Players.Length;
         var next = everyoneHasSubmitted ? OpenVoting(updated, now) : updated;
         return new GameResult(next);
     }
@@ -402,7 +396,7 @@ public sealed class GameEngine
         }
 
         var choice = round.Answers.FirstOrDefault(answer => answer.Id == action.AnswerId);
-        if (choice is null || choice.AuthorId == player.Id)
+        if (choice is null || choice.AuthorIds.Contains(player.Id))
         {
             return new GameResult(state, "Choose an answer other than your own.");
         }
@@ -479,21 +473,26 @@ public sealed class GameEngine
         var eligible = GetEnabledQuestions(state);
         var questions = questionHistory.PlanNextRound(shown, eligible, totalRounds);
         var question = questions[state.RoundNumber];
-        var correct = new Answer(Guid.NewGuid(), question.CorrectAnswer, null);
         return state with
         {
             Phase = GamePhase.Question,
             DeadlineUtc = now.AddSeconds(5),
             RoundNumber = state.RoundNumber + 1,
             Questions = questions,
-            Round = new Round(question, [correct], [], ImmutableDictionary<Guid, int>.Empty)
+            Round = new Round(question, [], [], ImmutableDictionary<Guid, int>.Empty)
         };
     }
 
     private GameState OpenVoting(GameState state, DateTime now)
     {
         var round = state.Round!;
-        var answers = round.Answers.ToArray();
+        var question = round.Question;
+        var truth = new Answer(Guid.NewGuid(), question.CorrectAnswer, []);
+        var bluffs = round.Submissions
+            .Where(submission => !MatchesTruth(question, submission.Text))
+            .GroupBy(submission => submission.Text, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new Answer(Guid.NewGuid(), group.Key, [.. group.Select(submission => submission.AuthorId)]));
+        Answer[] answers = [truth, .. bluffs];
         random.Shuffle(answers);
         return state with
         {
@@ -503,21 +502,27 @@ public sealed class GameEngine
         };
     }
 
+    private static bool MatchesTruth(Question question, string text) =>
+        SameText(question.CorrectAnswer.Trim(), text)
+        || question.AlternateAnswers.Any(answer => SameText(answer?.Trim(), text));
+
     private static GameState Reveal(GameState state, DateTime now)
     {
         var round = state.Round!;
-        var answersByAuthor = round.Answers.Where(answer => answer.AuthorId is not null)
-            .ToDictionary(answer => answer.AuthorId!.Value);
+        var authorships = from answer in round.Answers
+                          from authorId in answer.AuthorIds
+                          select (AuthorId: authorId, Bluff: answer);
+        var bluffsByAuthor = authorships.ToDictionary(entry => entry.AuthorId, entry => entry.Bluff);
         var votesByPlayer = round.Votes.ToDictionary(vote => vote.PlayerId);
         var voteCounts = round.Votes.CountBy(vote => vote.AnswerId).ToDictionary();
-        var truth = round.Answers.Single(answer => answer.AuthorId is null);
+        var truth = round.Answers.Single(answer => answer.AuthorIds.IsEmpty);
         var votingWindowMilliseconds = VotingWindow.Ticks / TimeSpan.TicksPerMillisecond;
         var points = ImmutableDictionary.CreateBuilder<Guid, int>();
         var players = state.Players.ToBuilder();
         for (var index = 0; index < players.Count; index++)
         {
             var player = players[index];
-            var bluff = answersByAuthor.GetValueOrDefault(player.Id);
+            var bluff = bluffsByAuthor.GetValueOrDefault(player.Id);
             var fooled = bluff is null ? 0 : voteCounts.GetValueOrDefault(bluff.Id);
             var vote = votesByPlayer.GetValueOrDefault(player.Id);
             var correct = vote?.AnswerId == truth.Id;
