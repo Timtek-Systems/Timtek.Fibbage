@@ -88,12 +88,14 @@ function renderAnswers(view) {
         }
 
         if (answer.id === view.correctAnswerId) {
-            const entry = item(`${answer.text} — the truth`);
+            const entry = item(`Truth: ${answer.text}`);
             entry.className = "truth";
             return entry;
         }
 
-        return item(`${answer.text} — bluff by ${names.get(answer.authorId)}`);
+        const entry = item(`Bluff: ${answer.text} — by ${names.get(answer.authorId)}`);
+        entry.className = "bluff";
+        return entry;
     });
     byId("answers").replaceChildren(...entries);
 }
@@ -107,9 +109,20 @@ function renderStandings(view, finished) {
             return item(`${label}${player.id === view.host ? " · host" : ""} · ${status}`);
         }
 
-        const delta = player.roundPoints ? ` (+${player.roundPoints})` : "";
+        const points = player.roundPoints;
+        const delta = points ? ` (${points > 0 ? "+" : ""}${points.toLocaleString()})` : "";
         const tieBreak = finished && player.scoreTieBreak ? ` ${player.scoreTieBreak}` : "";
         const entry = item(`${label} — ${player.score.toLocaleString()}${delta}${tieBreak}`);
+        if (player.inputComplete && (view.phase === "Writing" || view.phase === "Voting")) {
+            const check = document.createElement("span");
+            const status = view.phase === "Writing" ? "Bluff submitted" : "Vote recorded";
+            check.className = "player-complete";
+            check.textContent = "✓";
+            check.title = status;
+            check.setAttribute("role", "img");
+            check.setAttribute("aria-label", status);
+            entry.append(check);
+        }
         if (finished) {
             entry.value = player.finalRank;
             const details = document.createElement("small");

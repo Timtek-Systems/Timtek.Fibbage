@@ -250,6 +250,57 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
 });
 
+test("the browser shows round input progress and labels the reveal with signed points", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const elements = new Map();
+    const createElement = () => ({
+        dataset: {}, children: [], addEventListener() {},
+        append(...children) { this.children.push(...children); },
+        replaceChildren(...children) { this.children = children; },
+        setAttribute(name, value) { this[name] = value; }
+    });
+    const byId = id => {
+        if (!elements.has(id)) elements.set(id, createElement());
+        return elements.get(id);
+    };
+    const connection = { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() { return connection; }
+    }
+    const { renderAnswers, renderStandings } = runInNewContext(`${script}\n({ renderAnswers, renderStandings })`, {
+        document: { getElementById: byId, createElement },
+        signalR: { HubConnectionBuilder },
+        setInterval() {}
+    });
+    const players = [
+        { id: "a", name: "Ada", inputComplete: true, score: 0 },
+        { id: "b", name: "Grace", inputComplete: false, score: 0 }
+    ];
+    renderStandings({ phase: "Writing", players }, false);
+    const [submitted, waiting] = byId("players").children;
+    assert.equal(submitted.children[0]["aria-label"], "Bluff submitted");
+    assert.equal(waiting.children.length, 0);
+    renderStandings({ phase: "Voting", players }, false);
+    assert.equal(byId("players").children[0].children[0]["aria-label"], "Vote recorded");
+
+    const reveal = {
+        phase: "Reveal", roundNumber: 1, correctAnswerId: "truth",
+        players: [players[0], { ...players[1], score: -500, roundPoints: -500 }],
+        answers: [{ id: "truth", text: "Jupiter" }, { id: "bluff", text: "Venus", authorId: "a" }]
+    };
+    renderStandings(reveal, false);
+    assert.ok(byId("players").children.every(entry => entry.children.length === 0));
+    assert.match(byId("players").children[1].textContent, /\(-500\)$/);
+    renderAnswers(reveal);
+    const [truth, bluff] = byId("answers").children;
+    assert.equal(truth.className, "truth");
+    assert.equal(truth.textContent, "Truth: Jupiter");
+    assert.equal(bluff.className, "bluff");
+    assert.equal(bluff.textContent, "Bluff: Venus — by Ada");
+});
+
 test("pack checkboxes display the name and question count, even for a disabled pack", async () => {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const labels = [];
@@ -683,6 +734,7 @@ test("operators can monitor rooms without taking a player seat", { timeout: 45_0
     assert.equal(await host.client.invoke("CastVote", 1, truth.id), null);
     assert.equal(await guest.client.invoke("CastVote", 1, hostBluff.id), null);
     assert.equal(await third.client.invoke("CastVote", 1, truth.id), null);
+    assert.equal((await host.client.invoke("GetState")).phase, "Reveal");
     await waitForPhase(host, "Reveal");
     const reveal = await read(observer + snapshot);
     assert.match(reveal, /Correct answer/);
@@ -752,6 +804,9 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.deepEqual(writing.answers, []);
         assert.equal(await host.client.invoke("SubmitBluff", 1, "A particularly convincing office chair"), null);
         assert.equal(await guest.client.invoke("SubmitBluff", 1, "A miniature traffic cone"), null);
+        const writingProgress = await third.client.invoke("GetState");
+        assert.deepEqual(writingProgress.players.filter(player => player.inputComplete).map(player => player.name), ["Ada", "Grace"]);
+        assert.deepEqual(writingProgress.answers, []);
 
         const originalSeat = await third.client.invoke("GetState");
         await third.client.stop();
@@ -769,6 +824,9 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         ].includes(answer.text));
         assert.ok(await host.client.invoke("CastVote", 1, hostBluff.id));
         assert.equal(await guest.client.invoke("CastVote", 1, real.id), null);
+        const votingProgress = await host.client.invoke("GetState");
+        assert.deepEqual(votingProgress.players.filter(player => player.inputComplete).map(player => player.name), ["Grace"]);
+        assert.deepEqual(votingProgress.choices, []);
         assert.equal(await returning.client.invoke("CastVote", 1, hostBluff.id), null);
 
         const reveal = await waitForPhase(host, "Reveal");
@@ -776,7 +834,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(reveal.choices.find(choice => choice.playerId === lobby.you).answerId, null);
         const leaderboard = await waitForPhase(host, "Finished");
         assert.deepEqual(leaderboard.players.map(player => [player.name, player.score]), [
-            ["Grace", 1000], ["Ada", 500], ["Katherine", 0]
+            ["Grace", 1000], ["Ada", 0], ["Katherine", -500]
         ]);
         assert.equal(await host.client.invoke("Reset"), null);
         const reopened = await host.client.invoke("GetState");
