@@ -250,6 +250,35 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
 });
 
+test("the browser reveals all authors of a shared bluff", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const entries = [];
+    const answers = { replaceChildren: (...items) => entries.push(...items) };
+    const connection = { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() { return connection; }
+    }
+    const renderAnswers = runInNewContext(`${script}\nrenderAnswers`, {
+        document: {
+            getElementById: id => id === "answers" ? answers : { dataset: {}, addEventListener() {} },
+            createElement: () => ({})
+        },
+        signalR: { HubConnectionBuilder },
+        setInterval() {}
+    });
+    renderAnswers({
+        phase: "Reveal", roundNumber: 1, correctAnswerId: "truth",
+        players: [{ id: "host", name: "Ada" }, { id: "guest", name: "Grace" }],
+        answers: [
+            { id: "truth", text: "Jupiter", authorIds: [] },
+            { id: "bluff", text: "Venus", authorIds: ["host", "guest"] }
+        ]
+    });
+    assert.deepEqual(entries.map(entry => entry.textContent), ["Jupiter — the truth", "Venus — bluff by Ada, Grace"]);
+});
+
 test("pack checkboxes display the name and question count, even for a disabled pack", async () => {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const labels = [];
@@ -611,7 +640,7 @@ test("question history is shared by rooms and survives a server restart", { time
     });
 });
 
-test("operators can monitor rooms without taking a player seat", { timeout: 45_000 }, async t => {
+test("operators can monitor a round with duplicate bluffs and a correct variant without taking a seat", { timeout: 45_000 }, async t => {
     const browsers = [];
     t.after(async () => { await Promise.all(browsers.map(({ client }) => client.stop())); });
     const key = "a".repeat(64);
@@ -672,18 +701,37 @@ test("operators can monitor rooms without taking a player seat", { timeout: 45_0
     assert.deepEqual(playerView.answers, []);
     assert.equal(playerView.players.length, 3);
 
-    const otherBluff = "A spacegoing traffic cone";
-    const thirdBluff = "A submarine in a teacup";
-    assert.equal(await guest.client.invoke("SubmitBluff", 1, otherBluff), null);
-    assert.equal(await third.client.invoke("SubmitBluff", 1, thirdBluff), null);
-    const voting = await waitForPhase(host, "Voting");
-    const truth = voting.answers.find(answer => ![bluff, otherBluff, thirdBluff].includes(answer.text));
-    const hostBluff = voting.answers.find(answer => answer.text === bluff);
-    assert.ok(truth && hostBluff);
+    assert.equal(await guest.client.invoke("SubmitBluff", 1, `  ${bluff.toUpperCase()}  `), null);
+    const duplicateSubmitted = await guest.client.invoke("GetState");
+    assert.equal(duplicateSubmitted.submitted, true);
+    assert.deepEqual(duplicateSubmitted.answers, []);
+
+    const questionData = await readFile(new URL("./Data/questions.json", import.meta.url), "utf8");
+    const question = JSON.parse(questionData).find(question => question.prompt === writing.prompt);
+    assert.ok(question?.alternateAnswers?.length);
+    assert.equal(await third.client.invoke("SubmitBluff", 1, `  ${question.alternateAnswers[0]}  `), null);
+    const variantVoting = await third.client.invoke("GetState");
+    assert.equal(variantVoting.submitted, true);
+    assert.equal(variantVoting.phase, "Voting");
+    assert.deepEqual(variantVoting.answers.map(answer => answer.text).sort(), [bluff, question.correctAnswer].sort());
+    assert.equal(variantVoting.correctAnswerId, null);
+    assert.ok(variantVoting.answers.every(answer => answer.authorIds.length === 0));
+
+    const truth = variantVoting.answers.find(answer => answer.text === question.correctAnswer);
+    const sharedBluff = variantVoting.answers.find(answer => answer.text === bluff);
+    assert.equal(truth.canVote, true);
+    const guestVoting = await guest.client.invoke("GetState");
+    assert.equal(guestVoting.answers.find(answer => answer.id === sharedBluff.id).canVote, false);
+    assert.ok(await guest.client.invoke("CastVote", 1, sharedBluff.id));
+
     assert.equal(await host.client.invoke("CastVote", 1, truth.id), null);
-    assert.equal(await guest.client.invoke("CastVote", 1, hostBluff.id), null);
-    assert.equal(await third.client.invoke("CastVote", 1, truth.id), null);
-    await waitForPhase(host, "Reveal");
+    assert.equal(await third.client.invoke("CastVote", 1, sharedBluff.id), null);
+    const revealed = await waitForPhase(host, "Reveal");
+    assert.equal(revealed.correctAnswerId, truth.id);
+    assert.deepEqual(revealed.answers.find(answer => answer.id === sharedBluff.id).authorIds, [writing.you, guestVoting.you]);
+    assert.deepEqual(revealed.players.map(({ name, roundPoints, fooled }) => [name, roundPoints, fooled]), [
+        ["Host <b>", 1500, 1], ["Guest", 500, 1], ["Third", 0, 0]
+    ]);
     const reveal = await read(observer + snapshot);
     assert.match(reveal, /Correct answer/);
     assert.match(reveal, /1500/);
@@ -762,7 +810,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const voting = await waitForPhase(host, "Voting");
         assert.equal(voting.answers.length, 3);
         assert.equal(voting.correctAnswerId, null);
-        assert.ok(voting.answers.every(answer => answer.authorId === null));
+        assert.ok(voting.answers.every(answer => answer.authorIds.length === 0));
         const hostBluff = voting.answers.find(answer => !answer.canVote);
         const real = voting.answers.find(answer => ![
             "A particularly convincing office chair", "A miniature traffic cone"

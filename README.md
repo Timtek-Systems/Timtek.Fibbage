@@ -345,3 +345,4 @@ depending on the exchange rate.
 | 2026-12-08 | Added a loopback-only local launch profile for previewing operator dashboards. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-08 | Added a configurable SignalR load-test project with paced room creation, full-game scenarios, cancellation, and JSON/CSV reports. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Updated the game requirements for duplicate bluffs and correct-answer submissions ([#8](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/8)). | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-09 | Implemented silent acceptance of duplicate and correct submissions, grouped voting options, and full points for each shared bluff author. | Pending | 131.99 | Pending | $1.32 |
