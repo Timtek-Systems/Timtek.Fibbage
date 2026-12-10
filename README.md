@@ -369,3 +369,4 @@ depending on the exchange rate.
 | 2026-12-10 | Restored host control after disconnects and added automatic reconnection and private seat recovery. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Added an optional Astronomy question pack with 528 questions. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-10 | Resolved the host-handoff and seat-recovery merge conflict while retaining both feature sets. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-10 | Removed generated NCrunch caches from version control and expanded artifact ignores. | Pending | 131.99 | Pending | $1.32 |

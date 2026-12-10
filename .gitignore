@@ -2,8 +2,12 @@ bin/
 obj/
 node_modules/
 .vs/
-NCrunchResults/
 LoadTestResults/
 *.user
-.NCrunch_*/
 App_Data/
+
+# NCrunch generated caches, workspaces, reports, and temporary files
+.NCrunch_*/
+*_NCrunch_*/
+NCrunchResults/
+nCrunchTemp_*
