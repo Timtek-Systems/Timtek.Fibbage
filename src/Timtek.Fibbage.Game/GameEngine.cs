@@ -184,9 +184,10 @@ public sealed class GameEngine
         }
 
         var players = state.Players;
-        var available = players.FirstOrDefault(seat => !seat.Online);
+        var ownerId = state.RoomOwnerId ?? state.HostId;
         if (players.Length >= MaximumPlayers)
         {
+            var available = players.FirstOrDefault(seat => !seat.Online && seat.Id != ownerId);
             if (available is null)
             {
                 return new GameResult(state, "The lobby is full.");
@@ -201,7 +202,10 @@ public sealed class GameEngine
         }
 
         var player = new Player(Guid.NewGuid(), action.Session, name);
-        return new GameResult(state with { Players = players.Add(player), HostId = state.HostId ?? player.Id });
+        return new GameResult(state with
+        {
+            Players = players.Add(player), HostId = state.HostId ?? player.Id, RoomOwnerId = ownerId ?? player.Id
+        });
     }
 
     private static GameResult ChangePresence(GameState state, SetPresence action)
@@ -214,9 +218,11 @@ public sealed class GameEngine
 
         var updated = player with { Online = action.Online };
         var players = state.Players.Replace(player, updated);
-        var host = players.FirstOrDefault(seat => seat.Id == state.HostId && seat.Online)
+        var ownerId = state.RoomOwnerId ?? state.HostId;
+        var host = players.FirstOrDefault(seat => seat.Id == ownerId && seat.Online)
+            ?? players.FirstOrDefault(seat => seat.Id == state.HostId && seat.Online)
             ?? players.FirstOrDefault(seat => seat.Online);
-        return new GameResult(state with { Players = players, HostId = host?.Id });
+        return new GameResult(state with { Players = players, HostId = host?.Id, RoomOwnerId = ownerId });
     }
 
     private static GameResult ChangeReadiness(GameState state, SetReady action)
@@ -432,14 +438,15 @@ public sealed class GameEngine
             return new GameResult(state, "Only the host can reopen the lobby after the game.");
         }
 
-        var players = state.Players.Where(player => player.Online).Select(player => player with
+        var ownerId = state.RoomOwnerId ?? state.HostId;
+        var players = state.Players.Where(player => player.Online || player.Id == ownerId).Select(player => player with
         {
             Ready = false, Score = 0, Correct = 0, Fooled = 0, BestBluff = null, BestBluffVotes = 0,
             VoteTimeMilliseconds = 0
         });
         return new GameResult(new GameState
         {
-            HostId = state.HostId, Players = [.. players], EnabledPackIds = state.EnabledPackIds
+            HostId = state.HostId, RoomOwnerId = ownerId, Players = [.. players], EnabledPackIds = state.EnabledPackIds
         });
     }
 

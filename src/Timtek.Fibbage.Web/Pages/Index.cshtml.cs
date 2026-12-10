@@ -18,6 +18,9 @@ public sealed class IndexModel(IServer server, IConfiguration configuration) : P
     /// <summary>Gets the room-specific SignalR endpoint, if a room is open.</summary>
     public string? GameEndpoint { get; private set; }
 
+    /// <summary>Gets the same-origin endpoint for preparing and recovering a seat.</summary>
+    public string? SeatEndpoint { get; private set; }
+
     /// <summary>Gets the invite code to share with other players.</summary>
     public string? RoomCode { get; private set; }
 
@@ -55,9 +58,9 @@ public sealed class IndexModel(IServer server, IConfiguration configuration) : P
             return LocalRedirect(roomUrl.Value!);
         }
 
-        BrowserSession.EnsureCookie(HttpContext);
         RoomCode = room.Id.ToString("N");
         GameEndpoint = roomUrl.Add("/game").Value;
+        SeatEndpoint = roomUrl.Add("/seat").Value;
         JoinUrl = GetJoinUrl(path);
         return Page();
     }

@@ -53,6 +53,7 @@ public sealed record GameState
     public ImmutableHashSet<string>? EnabledPackIds { get; init; }
     public ImmutableArray<Player> Players { get; init; } = [];
     public Guid? HostId { get; init; }
+    internal Guid? RoomOwnerId { get; init; }
     public int RoundNumber { get; init; }
 
     /// <summary>The questions shown so far, followed by the provisional plan for the remaining rounds.</summary>

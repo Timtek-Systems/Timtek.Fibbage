@@ -89,6 +89,7 @@ app.UseRouting();
 app.UseRateLimiter();
 app.MapGet("/vendor/signalr.js", () => Results.File(signalrPath, "text/javascript"));
 app.MapRazorPages();
+app.MapPost("/rooms/{roomId:guid}/seat", BrowserSession.PrepareAsync);
 app.MapHub<GameHub>("/rooms/{roomId:guid}/game");
 await app.RunAsync();
 

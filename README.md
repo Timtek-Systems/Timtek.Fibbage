@@ -71,11 +71,19 @@ the lobby stays open and the host can reschedule or start manually when enough p
 join. The host can replace or cancel a scheduled start, or start early.
 
 Different rooms can play at the same time. **Play again with this group** reopens the
-same room with its connected players; **Create game** starts a fresh lobby. Tabs in the
-same browser profile share one seat per room. Reconnect using the same room link and
-browser profile. Unoccupied rooms expire after 30 minutes, or 30 minutes after their
-scheduled start if one is pending. The server supports up to 128 rooms and accepts up
-to 20 creation requests per minute across the site.
+same room; **Create game** starts a fresh lobby. If the original host goes offline,
+another connected player can host until the original host returns. A sleeping tab
+reconnects automatically when it wakes. If you close the tab, reopen the same room
+link in the same browser profile to return to your seat without entering your name.
+Tabs in the same browser profile share one seat per room.
+
+After joining, open **Seat recovery** to save your private code. If you lose your
+cookies or open the link in another browser, enter that code under **Recover my seat**
+instead of joining under a new name. Do not share this code with the invitation.
+It works only while the room and seat still exist. Unoccupied rooms expire after
+30 minutes, or 30 minutes after their scheduled start if one is pending. Rooms do
+not survive server restarts. The server supports up to 128 rooms and accepts up to
+20 creation requests per minute across the site.
 
 ### Preview the operator dashboards locally
 
@@ -124,9 +132,9 @@ npm run smoke --prefix .\src\Timtek.Fibbage.Web
 
 `tests\Timtek.Fibbage.LoadTests` is a separate .NET 11 console test project. It
 targets an already-running server; it does not start one or run automatically
-with the unit specs. Each simulated player opens a room page to obtain its own
-seat cookie, connects through SignalR over WebSockets, joins, readies, and
-fetches its own `GameView` on state-change notifications. During every round it
+with the unit specs. Each simulated player opens a room page and calls its
+seat endpoint to obtain a cookie, then connects through SignalR over WebSockets,
+joins, readies, and fetches its own `GameView` on state-change notifications. During every round it
 submits a unique bluff and votes for an eligible answer, never its own bluff.
 The server's real phase timers remain in effect.
 
@@ -349,3 +357,4 @@ depending on the exchange rate.
 | 2026-12-09 | Updated the game requirements for duplicate bluffs and correct-answer submissions ([#8](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/8)). | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Implemented silent acceptance of duplicate and correct submissions, grouped voting options, and full points for each shared bluff author. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Integrated shared bluffs and correct-answer submissions with round progress, early reveal, and abstention penalties on `develop`. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-10 | Restored host control after disconnects and added automatic reconnection and private seat recovery. | Pending | 131.99 | Pending | $1.32 |
