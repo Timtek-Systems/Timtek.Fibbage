@@ -376,3 +376,5 @@ depending on the exchange rate.
 | 2026-12-10 | Resolved the host-handoff and seat-recovery merge conflict while retaining both feature sets. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-10 | Made lobby readiness more visible and left unready players out of games ([#11](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/11)). | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-10 | Merged lobby readiness with seat recovery and invalidated recovery codes when unready seats are removed. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-10 | Removed generated NCrunch caches from version control and expanded artifact ignores. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-10 | Merged the NCrunch artifact cleanup into lobby readiness. | Pending | 131.99 | Pending | $1.32 |
