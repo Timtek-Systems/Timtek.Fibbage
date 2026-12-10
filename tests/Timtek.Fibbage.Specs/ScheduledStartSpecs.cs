@@ -19,9 +19,9 @@ internal sealed class ScheduledStartContext
 internal sealed class ScheduledStartContextBuilder
 {
     private static readonly DateTime Now = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly Player Host = new(Guid.NewGuid(), Guid.NewGuid(), "Ada");
-    private static readonly Player Guest = new(Guid.NewGuid(), Guid.NewGuid(), "Grace");
-    private static readonly Player Third = new(Guid.NewGuid(), Guid.NewGuid(), "Katherine");
+    private static readonly Player Host = new(Guid.NewGuid(), Guid.NewGuid(), "Ada", Ready: true);
+    private static readonly Player Guest = new(Guid.NewGuid(), Guid.NewGuid(), "Grace", Ready: true);
+    private static readonly Player Third = new(Guid.NewGuid(), Guid.NewGuid(), "Katherine", Ready: true);
     private readonly ScheduledStartContext context = new()
     {
         Engine = new GameEngine(new FixedClock(), new Random(12),
@@ -52,6 +52,19 @@ internal sealed class ScheduledStartContextBuilder
     internal ScheduledStartContextBuilder WithThirdPlayerAway()
     {
         context.State = context.State with { Players = [Host, Guest, Third with { Online = false }] };
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithThirdPlayerNotReady()
+    {
+        context.State = context.State with { Players = [Host, Guest, Third with { Ready = false }] };
+        return this;
+    }
+
+    internal ScheduledStartContextBuilder WithUnreadyGuest()
+    {
+        var guest = new Player(Guid.NewGuid(), Guid.NewGuid(), "Margaret");
+        context.State = context.State with { Players = [Host, Guest, Third, guest] };
         return this;
     }
 
@@ -207,13 +220,14 @@ internal class when_a_guest_attempts_to_change_rounds : with_scheduled_start_con
 
 [Subject(typeof(GameEngine))]
 [Tags("GameEngine", "ScheduledStart")]
-internal class when_the_scheduled_start_is_due_with_three_connected_players : with_scheduled_start_context
+internal class when_the_scheduled_start_is_due_with_three_ready_players_and_an_unready_guest : with_scheduled_start_context
 {
-    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithLobbyRounds(1).Build();
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithLobbyRounds(1).WithUnreadyGuest().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It starts_the_scheduled_rounds_with_a_full_question_preview = () =>
         (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.DeadlineUtc, Context.Result.State.ScheduledStart)
         .ShouldEqual((GamePhase.Question, 1, Context.ExpectedPreviewDeadline, null));
+    It should_include_only_ready_players = () => Context.Result.State.Players.SequenceEqual(Context.State.Players.Take(3)).ShouldBeTrue();
 }
 
 [Subject(typeof(GameEngine))]
@@ -236,6 +250,16 @@ internal class when_the_scheduled_start_is_due_with_only_two_connected_players :
     It expires_the_schedule_without_starting_the_game = () =>
         (Context.Result.State.ScheduledStart, Context.Result.State.Phase, Context.Result.State.ScheduledStartMissed)
         .ShouldEqual((null, GamePhase.Lobby, true));
+}
+
+[Tags("GameEngine", "ScheduledStart", "Readiness")]
+internal class when_the_scheduled_start_is_due_with_only_two_ready_players : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithThirdPlayerNotReady().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_mark_the_start_as_missed = () => Context.Result.State.ScheduledStartMissed.ShouldBeTrue();
+    It should_keep_the_lobby_open = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Lobby);
+    It should_keep_all_players_in_the_lobby = () => Context.Result.State.Players.ShouldEqual(Context.State.Players);
 }
 
 [Subject(typeof(GameEngine))]

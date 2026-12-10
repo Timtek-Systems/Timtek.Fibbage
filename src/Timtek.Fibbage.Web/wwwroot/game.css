@@ -50,6 +50,16 @@ button.secondary { background: #eaf2fe; border-color: #9ebbe2; color: #183863; }
 button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363; border-color: #c9cdd5; cursor: default; }
 :is(button, input, select):focus-visible { outline: 3px solid #7043b0; outline-offset: 3px; }
 
+#ready { min-height: 3rem; font-size: 1.125rem; font-weight: 700; }
+#ready[data-pending="true"] { background: #146449; border-color: #146449; color: white; }
+#ready[data-urgent="true"] { background: #ffcf40; border-color: #8a5700; color: #402700; }
+@media (prefers-reduced-motion: no-preference) {
+    #ready[data-urgent="true"] { animation: ready-pulse 1.5s ease-in-out infinite alternate; }
+}
+@keyframes ready-pulse {
+    to { box-shadow: 0 0 0 .25rem #ffcf40; }
+}
+
 #invite-form { margin-bottom: .75rem; }
 #invite-qr { display: grid; justify-items: center; gap: .35rem; max-width: 100%; margin: .5rem 0 .75rem; }
 #invite-qr-image { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }

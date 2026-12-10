@@ -199,6 +199,8 @@ test("the browser displays planned rounds and packs and counts down to the sched
         ]
     };
     render(lobby);
+    assert.equal(byId("ready").textContent, "Mark ready");
+    assert.equal(byId("ready").dataset.urgent, "false");
     assert.equal(byId("lobby-round-count").textContent, "Planned game: 5 rounds");
     assert.equal(byId("start-form").hidden, true);
     assert.equal(byId("question-packs").hidden, true);
@@ -241,9 +243,30 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.equal(byId("question-packs").hidden, true);
     assert.equal(byId("lobby-pack-summary").textContent, "Enabled packs: Dune");
 
-    elapsed += 200_000;
+    elapsed += 89_000;
+    renderTimer();
+    assert.equal(byId("lobby-timer").textContent, "1m 01s");
+    assert.equal(byId("ready").dataset.urgent, "false");
+    elapsed += 1000;
+    renderTimer();
+    assert.equal(byId("lobby-timer").textContent, "1m 00s");
+    assert.equal(byId("ready").dataset.urgent, "true");
+    assert.match(byId("ready").textContent, /starts soon/);
+
+    const finalMinuteLobby = { ...serverView, serverUtc: "2026-12-03T11:59:00Z" };
+    render({ ...finalMinuteLobby, players: [{ ...lobby.players[0], ready: true }] });
+    assert.equal(byId("ready").textContent, "Mark not ready");
+    assert.equal(byId("ready").dataset.urgent, "false");
+    render(finalMinuteLobby);
+    assert.equal(byId("ready").dataset.urgent, "true");
+    render({ ...finalMinuteLobby, scheduledStart: null });
+    assert.equal(byId("ready").textContent, "Mark ready");
+    assert.equal(byId("ready").dataset.urgent, "false");
+    render(finalMinuteLobby);
+    elapsed += 60_000;
     renderTimer();
     assert.equal(byId("lobby-timer").textContent, "0s");
+    assert.equal(byId("ready").dataset.urgent, "false");
 
     render({ ...lobby, scheduledStartMissed: true });
     assert.equal(byId("scheduled-start").hidden, true);
@@ -573,6 +596,12 @@ test("security headers cover pages, static assets, and backend errors through an
     }
 });
 
+async function markReady(...browsers) {
+    for (const { client } of browsers) {
+        assert.equal(await client.invoke("SetReady", true), null);
+    }
+}
+
 test("two games have separate rosters, host controls, notifications, and deadlines", { timeout: 25_000 }, async t => {
     const url = await startApp(t);
     const first = await createRoom(url);
@@ -609,16 +638,19 @@ test("two games have separate rosters, host controls, notifications, and deadlin
     try {
         const one = await joinRoom(first, "First host");
         const firstGuest = await joinRoom(first, "First guest");
-        await joinRoom(first, "First player");
+        const firstPlayer = await joinRoom(first, "First player");
+        await markReady(one, firstGuest, firstPlayer);
         assert.ok(one.html.includes(`${url}${first}`));
+        assert.match(one.html, /id="lobby-title">Lobby<\/h2>\s*<button id="ready"[^>]*>Mark ready<\/button>/);
         // Drain this room's join notifications on the connection being observed.
         await one.client.invoke("GetState");
         let foreignUpdates = 0;
         const countUpdates = () => { foreignUpdates++; };
         one.client.on("StateChanged", countUpdates);
         const two = await joinRoom(second, "Second host", one.cookie);
-        await joinRoom(second, "Second guest");
-        await joinRoom(second, "Second player");
+        const secondGuest = await joinRoom(second, "Second guest");
+        const secondPlayer = await joinRoom(second, "Second player");
+        await markReady(two, secondGuest, secondPlayer);
         assert.ok(two.html.includes(`${url}${second}`));
         assert.equal(await two.client.invoke("SetRounds", 1), null);
         assert.equal(await two.client.invoke("Start"), null);
@@ -713,6 +745,7 @@ test("question history is shared by rooms and survives a server restart", { time
                 browsers.push(browser);
                 assert.equal(await browser.client.invoke("Join", name), null);
             }
+            await markReady(...browsers);
             const host = browsers[0].client;
             assert.equal(await host.invoke("Start"), null);
             const view = await host.invoke("GetState");
@@ -781,6 +814,7 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     assert.match(host.html, /src="\/game\.js\?v=[\w-]+"/);
     const guest = await joinRoom(playingPath, "Guest");
     const third = await joinRoom(playingPath, "Third");
+    await markReady(host, guest, third);
     assert.equal(await host.client.invoke("SetRounds", 1), null);
     assert.equal(await host.client.invoke("Start"), null);
     const writing = await waitForPhase(host, "Writing");
@@ -891,13 +925,22 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const [, packError] = await Promise.all([packInGuestLobby, enableStarWars]);
         assert.equal(packError, null);
         assert.equal(await host.client.invoke("SetPackEnabled", "general", false), null);
-        assert.equal(await guest.client.invoke("SetReady", true), null);
+        await markReady(host, guest);
+        assert.match(await host.client.invoke("Start"), /three connected players must be ready/);
+        await markReady(third);
+        const unready = await openBrowser();
+        browsers.push(unready);
+        assert.equal(await unready.client.invoke("Join", "Not ready"), null);
         const manualRounds = waitForState(guest, state => state.totalRounds === 1, "one planned round", { readCurrent: false });
         const manualChange = host.client.invoke("SetRounds", 1);
         const [manualLobby, manualError] = await Promise.all([manualRounds, manualChange]);
         assert.equal(manualError, null);
         assert.equal(manualLobby.phase, "Lobby");
         assert.equal(await host.client.invoke("Start"), null);
+        const excluded = await unready.client.invoke("GetState");
+        assert.equal(excluded.you, null);
+        assert.equal(excluded.players.length, 3);
+        assert.match(await unready.client.invoke("Join", "Not ready"), /game is in progress/i);
         const writing = await waitForPhase(host, "Writing");
         assert.ok(writing.prompt);
         assert.equal(writing.category, "Star Wars");
@@ -942,6 +985,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(reopened.phase, "Lobby");
         assert.deepEqual(reopened.questionPacks.filter(pack => pack.enabled).map(pack => pack.id), ["star-wars"]);
 
+        await markReady(host, guest, returning);
         const nextStart = new Date(Date.now() + 5000).toISOString();
         assert.equal(await host.client.invoke("ScheduleStart", nextStart), null);
         const scheduled = await guest.client.invoke("GetState");

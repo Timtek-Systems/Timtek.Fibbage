@@ -44,8 +44,15 @@ function connectionStatus(message) {
 
 function renderTimer() {
     const seconds = timerEndsAt === null ? null : Math.max(0, Math.ceil((timerEndsAt - performance.now()) / 1000));
-    if (state?.phase === "Lobby") {
+    const inLobby = state?.phase === "Lobby";
+    const ready = byId("ready");
+    const pending = inLobby && ready.dataset.pending === "true";
+    const urgent = pending && seconds !== null && seconds > 0 && seconds <= 60;
+    ready.dataset.urgent = String(urgent);
+    if (inLobby) {
         text("lobby-timer", seconds === null ? "" : formatCountdown(seconds));
+        const label = urgent ? "Mark ready — game starts soon" : pending ? "Mark ready" : "Mark not ready";
+        if (ready.textContent !== label) ready.textContent = label;
     } else {
         text("timer", seconds === null ? "" : `${seconds}s`);
     }
@@ -203,12 +210,12 @@ function renderLobby(view, me, host) {
     const schedule = view.scheduledStart;
     const needed = view.playersNeededToStart;
     const lobbyMessage = needed
-        ? `Waiting for ${needed} more ${needed === 1 ? "player" : "players"}.`
-        : schedule ? "Ready for the scheduled start."
+        ? `Waiting for ${needed} more ${needed === 1 ? "player" : "players"} to be ready.`
+        : schedule ? "Enough players are ready for the scheduled start."
         : host ? "Start when your group is ready." : "Waiting for the host to start.";
-    const missed = view.scheduledStartMissed ? "The game didn't start because fewer than three connected players were present. " : "";
+    const missed = view.scheduledStartMissed ? "The game didn't start because fewer than three connected players were ready. " : "";
     text("lobby-message", missed + lobbyMessage);
-    text("ready", me?.ready ? "Mark not ready" : "Mark ready");
+    byId("ready").dataset.pending = String(Boolean(me && !me.ready));
     const roundLabel = view.totalRounds === 1 ? "1 round" : `${view.totalRounds} rounds`;
     text("lobby-round-count", `Planned game: ${roundLabel}`);
     const enabledPacks = view.questionPacks.filter(pack => pack.enabled).map(pack => pack.name);

@@ -57,8 +57,12 @@ the earliest connected player becomes acting host; the owner regains control aut
 when they reconnect with the same browser profile. The current host can explicitly transfer
 ownership to a connected player or relinquish it to the next connected player.
 
-The host picks a round count and can start manually once three players are connected, or
-choose a future date and time with **Schedule start**.
+Select **Mark ready** at the top of the lobby to take part. Players who aren't ready
+when the game starts are removed from the roster and don't appear on the scoreboard.
+If this removes the host, a ready, connected player takes over.
+
+The host picks a round count and can start manually once three connected players are
+ready, or choose a future date and time with **Schedule start**.
 Under **Question packs**, the host can enable any combination of General Trivia, Harry
 Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, The Avengers, and Astronomy.
 General Trivia starts enabled; each themed pack has at least 100 questions, and Astronomy
@@ -73,9 +77,10 @@ otherwise it uses the least recently shown eligible prompt. The history survives
 Adding or rewording prompts makes them fresh; moving a prompt between packs or changing
 only its case or surrounding whitespace does not.
 Pack choices carry over when the host returns to the lobby and can be changed for the next game.
-The lobby shows a countdown. If fewer than three players are connected when it ends,
+The lobby shows a countdown and highlights **Mark ready** for unready players in the
+final minute. If fewer than three connected players are ready when the countdown ends,
 the lobby stays open and the host can reschedule or start manually when enough players
-join. The host can replace or cancel a scheduled start, or start early.
+are ready. The host can replace or cancel a scheduled start, or start early.
 
 Different rooms can play at the same time. **Play again with this group** reopens the
 same room with its connected players and retains an offline host-owner seat; other offline
@@ -359,3 +364,4 @@ depending on the exchange rate.
 | 2026-12-09 | Implemented silent acceptance of duplicate and correct submissions, grouped voting options, and full points for each shared bluff author. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Integrated shared bluffs and correct-answer submissions with round progress, early reveal, and abstention penalties on `develop`. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-09 | Added an optional Astronomy question pack with 528 questions. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-10 | Made lobby readiness more visible and left unready players out of games ([#11](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/11)). | Pending | 131.99 | Pending | $1.32 |
