@@ -49,7 +49,8 @@ builder.Services.AddSingleton(services =>
     var engine = services.GetRequiredService<GameEngine>();
     var clock = services.GetRequiredService<TimeProvider>();
     var hub = services.GetRequiredService<IHubContext<GameHub, IGameClient>>();
-    return new GameRooms(engine, clock, id => hub.Clients.Group(id.ToString("N")).StateChanged());
+    var logger = services.GetRequiredService<ILogger<GameRoom>>();
+    return new GameRooms(engine, clock, id => hub.Clients.Group(id.ToString("N")).StateChanged(), logger);
 });
 builder.Services.AddHostedService<GameClock>();
 
@@ -63,7 +64,8 @@ QuestionPack[] packs =
     await LoadPackAsync(dataDirectory, "star-trek", "Star Trek", "star-trek.json", 100),
     await LoadPackAsync(dataDirectory, "the-simpsons", "The Simpsons", "the-simpsons.json", 100),
     await LoadPackAsync(dataDirectory, "futurama", "Futurama", "futurama.json", 100),
-    await LoadPackAsync(dataDirectory, "the-avengers", "The Avengers", "the-avengers.json", 100)
+    await LoadPackAsync(dataDirectory, "the-avengers", "The Avengers", "the-avengers.json", 100),
+    await LoadPackAsync(dataDirectory, "astronomy", "Astronomy", "astronomy.json", 500)
 ];
 var historyDirectory = Path.GetFullPath(builder.Configuration["QuestionHistory:Directory"] ?? "App_Data",
     builder.Environment.ContentRootPath);

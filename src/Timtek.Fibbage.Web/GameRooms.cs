@@ -1,4 +1,6 @@
 using Timtek.Fibbage.Game;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Timtek.Fibbage.Web;
 
@@ -12,12 +14,14 @@ public sealed class GameRooms
     private readonly GameEngine engine;
     private readonly TimeProvider timeProvider;
     private readonly Func<Guid, Task> notify;
+    private readonly ILogger<GameRoom> logger;
 
-    internal GameRooms(GameEngine engine, TimeProvider timeProvider, Func<Guid, Task> notify)
+    internal GameRooms(GameEngine engine, TimeProvider timeProvider, Func<Guid, Task> notify, ILogger<GameRoom>? logger = null)
     {
         this.engine = engine;
         this.timeProvider = timeProvider;
         this.notify = notify;
+        this.logger = logger ?? NullLogger<GameRoom>.Instance;
     }
 
     internal GameRoom? Create()
@@ -37,7 +41,7 @@ public sealed class GameRooms
                 id = Guid.NewGuid();
             } while (rooms.ContainsKey(id));
 
-            var room = new GameRoom(id, now, engine, timeProvider, notify);
+            var room = new GameRoom(id, now, engine, timeProvider, notify, logger);
             rooms.Add(id, room);
             return room;
         }

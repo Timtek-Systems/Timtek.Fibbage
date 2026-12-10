@@ -42,6 +42,9 @@ public sealed record Round(Question Question, ImmutableArray<Answer> Answers, Im
 /// <summary>The scheduled start time for the lobby.</summary>
 public sealed record ScheduledStart(DateTime StartsAtUtc);
 
+/// <summary>Reason and participants for a change in effective host authority.</summary>
+public sealed record HostChangeEvent(DateTime AtUtc, Guid? PreviousHostId, Guid? HostId, Guid? OwnerId, string Reason);
+
 /// <summary>Private, immutable state for a single room.</summary>
 public sealed record GameState
 {
@@ -53,7 +56,9 @@ public sealed record GameState
     public ImmutableHashSet<string>? EnabledPackIds { get; init; }
     public ImmutableArray<Player> Players { get; init; } = [];
     public Guid? HostId { get; init; }
-    internal Guid? RoomOwnerId { get; init; }
+    public Guid? HostOwnerId { get; init; }
+    public DateTime? HostGraceDeadlineUtc { get; init; }
+    public ImmutableArray<HostChangeEvent> HostHistory { get; init; } = [];
     public int RoundNumber { get; init; }
 
     /// <summary>The questions shown so far, followed by the provisional plan for the remaining rounds.</summary>

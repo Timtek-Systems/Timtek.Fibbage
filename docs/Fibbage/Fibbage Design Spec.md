@@ -362,13 +362,18 @@ Responsibilities:
 - Score rounds
 - Broadcast updates
 
-The first player becomes host. The host can start with at least three connected
-players; readiness is visible but does not gate the start. The server advances all
-timed phases. A disconnected host hands control to the earliest still-connected
-player. A returning browser reclaims its seat, not necessarily its host role. Active
-game seats are retained through disconnects. Before a game, an offline seat can be
-reused if the lobby fills up. After the leaderboard the host can return connected
-players to a fresh lobby.
+The first player owns host. The host can start with at least three connected players;
+readiness is visible but does not gate the start. The server advances all timed phases.
+A disconnected owner retains host controls for a 60-second reconnection grace period.
+If the owner does not return, the earliest connected player becomes acting host. The
+owner automatically reclaims host controls when their browser reconnects. Host ownership
+can also be explicitly transferred to a connected player or relinquished to the next
+connected player. Record host events with their reason.
+
+Active game seats are retained through disconnects. Before a game, an offline seat can be
+reused if the lobby fills up, but the host owner's seat remains reserved. After the
+leaderboard the host can return connected players and the reserved host owner to a fresh
+lobby.
 
 The C# game engine owns timers, phase transitions, submission/vote validation, scoring,
 and what each player is allowed to see. It has no dependency on ASP.NET Core, SignalR,
@@ -393,6 +398,9 @@ link without losing its seat while the room and seat still exist. If the
 original host disconnects, a connected player acts as host until the original
 host returns. Players can save a private, room-specific recovery code to reclaim
 their seat if their browser cookie is lost.
+seat or host ownership. If the original host disconnects, a connected player
+acts as host until the original host returns. Players can save a private,
+room-specific recovery code to reclaim their seat if their browser cookie is lost.
 
 The start page displays the Timtek Systems name and logo using the company style
 guide's Segoe UI typography and blue-to-purple palette.

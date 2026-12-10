@@ -11,6 +11,7 @@ public sealed class GameEngine
     private const int CorrectVotePoints = 1000;
     private const int FooledPlayerPoints = 500;
     private const int AbstentionPenalty = 500;
+    private static readonly TimeSpan HostReconnectGracePeriod = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan VotingWindow = TimeSpan.FromSeconds(20);
     private readonly TimeProvider timeProvider;
     private readonly Random random;
@@ -50,15 +51,15 @@ public sealed class GameEngine
         if (state.Phase == GamePhase.Lobby && action is SetPresence { Online: false } leaving)
         {
             // A disconnect observed before the start is processed must not count toward the minimum.
-            var lobby = ChangePresence(state, leaving).State;
+            var lobby = ChangePresence(state, leaving, now).State;
             return new GameResult(Advance(lobby, now));
         }
 
         var current = Advance(state, now);
         return action switch
         {
-            Join join => JoinLobby(current, join),
-            SetPresence presence => ChangePresence(current, presence),
+            Join join => JoinLobby(current, join, now),
+            SetPresence presence => ChangePresence(current, presence, now),
             SetReady ready => ChangeReadiness(current, ready),
             SetRounds rounds => ChangeRoundCount(current, rounds),
             SetPackEnabled pack => ChangePackEnabled(current, pack),
@@ -69,6 +70,8 @@ public sealed class GameEngine
             CastVote vote => RecordVote(current, vote, now),
             Tick => new GameResult(current),
             Reset reset => ResetGame(current, reset),
+            TransferHost transfer => TransferHost(current, transfer, now),
+            RelinquishHost relinquish => RelinquishHost(current, relinquish, now),
             null => throw new ArgumentNullException(nameof(action))
         };
     }
@@ -112,7 +115,10 @@ public sealed class GameEngine
             ScheduledStartMissed = state.ScheduledStartMissed,
             QuestionPacks = inLobby ? [.. packs.Select(pack => new QuestionPackView(
                 pack.Id, pack.Name, enabledPackIds.Contains(pack.Id)))] : [],
-            QuestionPackCounts = inLobby ? packCounts : ImmutableDictionary<string, int>.Empty
+            QuestionPackCounts = inLobby ? packCounts : ImmutableDictionary<string, int>.Empty,
+            HostOwnerId = state.HostOwnerId ?? state.HostId,
+            HostGraceDeadlineUtc = state.HostGraceDeadlineUtc,
+            HostHistory = state.HostHistory
         };
     }
 
@@ -165,11 +171,11 @@ public sealed class GameEngine
         })];
     }
 
-    private static GameResult JoinLobby(GameState state, Join action)
+    private static GameResult JoinLobby(GameState state, Join action, DateTime now)
     {
         if (FindPlayer(state, action.Session) is not null)
         {
-            return ChangePresence(state, new SetPresence(action.Session, true));
+            return ChangePresence(state, new SetPresence(action.Session, true), now);
         }
 
         if (state.Phase != GamePhase.Lobby)
@@ -184,7 +190,7 @@ public sealed class GameEngine
         }
 
         var players = state.Players;
-        var ownerId = state.RoomOwnerId ?? state.HostId;
+        var ownerId = state.HostOwnerId ?? state.HostId;
         if (players.Length >= MaximumPlayers)
         {
             var available = players.FirstOrDefault(seat => !seat.Online && seat.Id != ownerId);
@@ -202,13 +208,23 @@ public sealed class GameEngine
         }
 
         var player = new Player(Guid.NewGuid(), action.Session, name);
-        return new GameResult(state with
+        var firstHost = state.HostOwnerId is null && state.HostId is null;
+        var hostOwnerId = ownerId ?? player.Id;
+        var updatedState = state with
         {
-            Players = players.Add(player), HostId = state.HostId ?? player.Id, RoomOwnerId = ownerId ?? player.Id
-        });
+            Players = players.Add(player),
+            HostId = state.HostId,
+            HostOwnerId = hostOwnerId
+        };
+        if (state.HostId is null)
+        {
+            var reason = firstHost ? "InitialAssignment" : "ActingHostJoined";
+            updatedState = RecordHostChange(updatedState, player.Id, hostOwnerId, null, reason, now);
+        }
+        return new GameResult(updatedState);
     }
 
-    private static GameResult ChangePresence(GameState state, SetPresence action)
+    private static GameResult ChangePresence(GameState state, SetPresence action, DateTime now)
     {
         var player = FindPlayer(state, action.Session);
         if (player is null || player.Online == action.Online)
@@ -218,11 +234,97 @@ public sealed class GameEngine
 
         var updated = player with { Online = action.Online };
         var players = state.Players.Replace(player, updated);
-        var ownerId = state.RoomOwnerId ?? state.HostId;
-        var host = players.FirstOrDefault(seat => seat.Id == ownerId && seat.Online)
-            ?? players.FirstOrDefault(seat => seat.Id == state.HostId && seat.Online)
-            ?? players.FirstOrDefault(seat => seat.Online);
-        return new GameResult(state with { Players = players, HostId = host?.Id, RoomOwnerId = ownerId });
+        var ownerId = state.HostOwnerId ?? state.HostId;
+        var changed = state with { Players = players, HostOwnerId = ownerId };
+        if (action.Online && player.Id == ownerId)
+        {
+            var restored = changed with { HostId = ownerId, HostGraceDeadlineUtc = null };
+            if (state.HostId != ownerId || state.HostGraceDeadlineUtc is not null)
+            {
+                restored = RecordHostChange(restored, ownerId, ownerId, null, "OwnerReturned", now);
+            }
+            return new GameResult(restored);
+        }
+
+        if (action.Online && state.HostId is null)
+        {
+            var assignedOwner = ownerId ?? player.Id;
+            var restored = RecordHostChange(changed, player.Id, assignedOwner, null,
+                ownerId is null ? "InitialAssignment" : "ActingHostReturned", now);
+            return new GameResult(restored);
+        }
+
+        if (!action.Online && player.Id == ownerId)
+        {
+            var graceDeadline = now.Add(HostReconnectGracePeriod);
+            var graceStarted = changed with { HostGraceDeadlineUtc = graceDeadline };
+            graceStarted = RecordHostChange(graceStarted, state.HostId, ownerId, graceDeadline, "GraceStarted", now);
+            return new GameResult(graceStarted);
+        }
+
+        if (!action.Online && player.Id == state.HostId)
+        {
+            var nextHost = players.FirstOrDefault(seat => seat.Online)?.Id;
+            var reason = ownerId is null ? "HostDisconnected" : "ActingHostDisconnected";
+            var deadline = state.HostGraceDeadlineUtc;
+            var changedHost = changed with { HostGraceDeadlineUtc = deadline };
+            changedHost = RecordHostChange(changedHost, nextHost, ownerId, deadline, reason, now);
+            return new GameResult(changedHost);
+        }
+
+        return new GameResult(changed);
+    }
+
+    private static GameResult TransferHost(GameState state, TransferHost action, DateTime now)
+    {
+        if (!IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the current host can transfer host ownership.");
+        }
+
+        var target = state.Players.FirstOrDefault(player => player.Id == action.PlayerId && player.Online);
+        if (target is null || target.Id == state.HostId)
+        {
+            return new GameResult(state, "Choose another connected player to become host.");
+        }
+
+        var transferred = RecordHostChange(state, target.Id, target.Id, null, "Transferred", now);
+        return new GameResult(transferred);
+    }
+
+    private static GameResult RelinquishHost(GameState state, RelinquishHost action, DateTime now)
+    {
+        if (!IsHost(state, action.Session))
+        {
+            return new GameResult(state, "Only the current host can relinquish host ownership.");
+        }
+
+        var currentHost = FindPlayer(state, action.Session);
+        var nextHost = state.Players.FirstOrDefault(player => player.Online && player.Id != currentHost!.Id);
+        if (nextHost is null)
+        {
+            return new GameResult(state, "No other connected player can take host ownership.");
+        }
+
+        return new GameResult(RecordHostChange(state, nextHost.Id, nextHost.Id, null, "Relinquished", now));
+    }
+
+    private static GameState RecordHostChange(GameState state, Guid? hostId, Guid? ownerId,
+        DateTime? graceDeadline, string reason, DateTime now)
+    {
+        var change = new HostChangeEvent(now, state.HostId, hostId, ownerId, reason);
+        var history = state.HostHistory.Add(change);
+        if (history.Length > 32)
+        {
+            history = history.RemoveAt(0);
+        }
+        return state with
+        {
+            HostId = hostId,
+            HostOwnerId = ownerId,
+            HostGraceDeadlineUtc = graceDeadline,
+            HostHistory = history
+        };
     }
 
     private static GameResult ChangeReadiness(GameState state, SetReady action)
@@ -438,20 +540,30 @@ public sealed class GameEngine
             return new GameResult(state, "Only the host can reopen the lobby after the game.");
         }
 
-        var ownerId = state.RoomOwnerId ?? state.HostId;
+        var ownerId = state.HostOwnerId ?? state.HostId;
         var players = state.Players.Where(player => player.Online || player.Id == ownerId).Select(player => player with
         {
-            Ready = false, Score = 0, Correct = 0, Fooled = 0, BestBluff = null, BestBluffVotes = 0,
+            Ready = false,
+            Score = 0,
+            Correct = 0,
+            Fooled = 0,
+            BestBluff = null,
+            BestBluffVotes = 0,
             VoteTimeMilliseconds = 0
         });
         return new GameResult(new GameState
         {
-            HostId = state.HostId, RoomOwnerId = ownerId, Players = [.. players], EnabledPackIds = state.EnabledPackIds
+            HostId = state.HostId,
+            HostOwnerId = ownerId,
+            Players = [.. players],
+            EnabledPackIds = state.EnabledPackIds,
+            HostHistory = state.HostHistory
         });
     }
 
     private GameState Advance(GameState state, DateTime now)
     {
+        state = AdvanceHostGrace(state, now);
         if (state.Phase == GamePhase.Lobby)
         {
             return AdvanceLobby(state, now);
@@ -473,6 +585,18 @@ public sealed class GameEngine
             GamePhase.Intermission => BeginRound(state, now, state.Questions.Length),
             _ => state
         };
+    }
+
+    private static GameState AdvanceHostGrace(GameState state, DateTime now)
+    {
+        if (state.HostGraceDeadlineUtc is not DateTime deadline || now < deadline)
+        {
+            return state;
+        }
+
+        var ownerId = state.HostOwnerId ?? state.HostId;
+        var actingHost = state.Players.FirstOrDefault(player => player.Online && player.Id != ownerId)?.Id;
+        return RecordHostChange(state, actingHost, ownerId, null, "GraceExpired", now);
     }
 
     private GameState AdvanceLobby(GameState state, DateTime now)

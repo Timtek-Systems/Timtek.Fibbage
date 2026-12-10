@@ -122,4 +122,18 @@ internal sealed class GameHub(GameRooms rooms) : Hub<IGameClient>
         var action = new Reset(Session);
         return Room.ApplyAsync(action);
     }
+
+    /// <summary>Transfers host ownership to another connected player.</summary>
+    public Task<string?> TransferHost(Guid playerId)
+    {
+        var action = new TransferHost(Session, playerId);
+        return Room.ApplyAsync(action);
+    }
+
+    /// <summary>Relinquishes host ownership to the next connected player.</summary>
+    public Task<string?> RelinquishHost()
+    {
+        var action = new RelinquishHost(Session);
+        return Room.ApplyAsync(action);
+    }
 }

@@ -1,13 +1,17 @@
 using Timtek.Fibbage.Game;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Timtek.Fibbage.Web;
 
-internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, TimeProvider timeProvider, Func<Guid, Task> notify)
+internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, TimeProvider timeProvider,
+    Func<Guid, Task> notify, ILogger<GameRoom>? logger = null)
 {
     internal const int ConnectionCapacity = 48;
     private readonly object gate = new();
     private readonly Dictionary<Guid, HashSet<string>> connections = [];
     private readonly Dictionary<Guid, Guid> recoveryCodes = [];
+    private readonly ILogger<GameRoom> logger = logger ?? NullLogger<GameRoom>.Instance;
     private GameState state = new();
     private int connectionCount;
     private DateTime emptySince = createdAt;
@@ -176,6 +180,11 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
     {
         var result = engine.Apply(state, action);
         var changed = !ReferenceEquals(result.State, state);
+        foreach (var hostChange in result.State.HostHistory.Where(change => !state.HostHistory.Contains(change)))
+        {
+            logger.LogInformation("Room {RoomId} host event {Reason}: {PreviousHostId} -> {HostId}; owner {OwnerId}; grace deadline {GraceDeadlineUtc}",
+                Id, hostChange.Reason, hostChange.PreviousHostId, hostChange.HostId, hostChange.OwnerId, result.State.HostGraceDeadlineUtc);
+        }
         if (connectionCount == 0 && state.ScheduledStart is { } schedule
             && result.State.ScheduledStartMissed && schedule.StartsAtUtc > emptySince)
         {
