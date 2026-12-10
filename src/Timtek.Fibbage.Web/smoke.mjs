@@ -9,6 +9,61 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { HubConnectionBuilder } from "@microsoft/signalr";
 
+test("a sleeping tab reconnects on wake even after SignalR stops retrying", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const elements = new Map();
+    const events = new Map();
+    const retries = new Map();
+    let starts = 0;
+    let reads = 0;
+    const byId = id => {
+        if (!elements.has(id)) elements.set(id, { dataset: {}, addEventListener() {}, replaceChildren() {} });
+        return elements.get(id);
+    };
+    byId("connection").dataset.seatEndpoint = "/rooms/test/seat";
+    const view = {
+        phase: "Lobby", you: "player", host: "player", players: [{ id: "player", name: "Host" }],
+        questionPacks: [], answers: [], choices: []
+    };
+    let closed;
+    const connection = {
+        state: "Disconnected",
+        on() {}, onreconnecting() {}, onreconnected() {},
+        onclose(callback) { closed = callback; },
+        async start() { starts++; this.state = "Connected"; },
+        async invoke(method) { assert.equal(method, "GetState"); reads++; return view; }
+    };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() { return connection; }
+    }
+    const document = {
+        getElementById: byId, createElement: () => ({}), visibilityState: "visible",
+        addEventListener: (event, listener) => events.set(event, listener)
+    };
+    runInNewContext(script, {
+        document, signalR: { HubConnectionBuilder, HubConnectionState: { Connected: "Connected", Disconnected: "Disconnected" } },
+        fetch: async () => new Response("{}"), AbortSignal, console, setInterval() {},
+        setTimeout(callback, delay) { retries.set(callback, delay); return callback; },
+        clearTimeout: callback => retries.delete(callback)
+    });
+    await new Promise(setImmediate);
+    assert.equal(reads, 1);
+
+    document.visibilityState = "hidden";
+    connection.state = "Disconnected";
+    closed();
+    assert.equal(retries.size, 1);
+    document.visibilityState = "visible";
+    events.get("visibilitychange")();
+    await new Promise(setImmediate);
+    assert.equal(retries.size, 0);
+    assert.equal(starts, 2);
+    assert.equal(reads, 2);
+    assert.equal(byId("start-form").hidden, false);
+});
+
 const url = "http://192.168.10.25:5080/";
 const src = "data:image/png;base64,iVBORw0KGgo=";
 const imageHtml = `<img src="${src}" alt="Join the game">`;
@@ -57,7 +112,8 @@ async function clickInviteControl(buttonId, clipboard, { includeQrCode = true } 
         constructor(data) { this.data = data; }
     }
     runInNewContext(script, {
-        document, navigator: { clipboard }, signalR: { HubConnectionBuilder }, ClipboardItem, Blob, fetch, setInterval() {}
+        document, navigator: { clipboard }, signalR: { HubConnectionBuilder, HubConnectionState: { Disconnected: "Disconnected" } },
+        ClipboardItem, Blob, fetch, setInterval() {}
     });
     const click = listeners.get(`${buttonId}:click`);
     assert.ok(click, `${buttonId} should have a click handler`);
@@ -179,13 +235,14 @@ test("the browser displays planned rounds and packs and counts down to the sched
     const { render, renderTimer } = runInNewContext(`${script}\n({ render, renderTimer })`, {
         document: {
             getElementById: byId,
+            addEventListener() {},
             createElement: () => ({
                 children: [],
                 append(...children) { this.children.push(...children); },
                 addEventListener(type, listener) { this[type] = listener; }
             })
         },
-        signalR: { HubConnectionBuilder, HubConnectionState: { Connected: "Connected" } },
+        signalR: { HubConnectionBuilder, HubConnectionState: { Connected: "Connected", Disconnected: "Disconnected" } },
         performance: { now: () => elapsed },
         console,
         setInterval() {}
@@ -293,8 +350,8 @@ test("the browser shows round input progress and reveals shared bluff authors wi
         build() { return connection; }
     }
     const { renderAnswers, renderStandings } = runInNewContext(`${script}\n({ renderAnswers, renderStandings })`, {
-        document: { getElementById: byId, createElement },
-        signalR: { HubConnectionBuilder },
+        document: { getElementById: byId, createElement, addEventListener() {} },
+        signalR: { HubConnectionBuilder, HubConnectionState: { Disconnected: "Disconnected" } },
         setInterval() {}
     });
     const players = [
@@ -393,9 +450,10 @@ test("pack checkboxes display the name and question count, even for a disabled p
     const renderPackOptions = runInNewContext(`${script}\nrenderPackOptions`, {
         document: {
             getElementById: () => element,
+            addEventListener() {},
             createElement: () => ({ addEventListener() {}, append(...children) { this.children = children; } })
         },
-        signalR: { HubConnectionBuilder },
+        signalR: { HubConnectionBuilder, HubConnectionState: { Disconnected: "Disconnected" } },
         setInterval() {}
     });
     const packs = [
@@ -572,12 +630,97 @@ async function openRoom(url, path, cookie) {
     assert.match(html, /Timtek Systems/);
     assert.doesNotMatch(html, /id="invite-qr"/);
     assert.ok(html.includes(`data-game-endpoint="${path}/game"`));
-    cookie ??= page.headers.getSetCookie().find(value => value.startsWith("fibbage-seat=")).split(";")[0];
+    assert.ok(html.includes(`data-seat-endpoint="${path}/seat"`));
+    const prepared = await prepareSeat(url, path, cookie);
+    assert.equal(prepared.status, 200);
+    await prepared.arrayBuffer();
+    cookie ??= prepared.headers.getSetCookie().find(value => value.startsWith("fibbage-seat=")).split(";")[0];
     const client = new HubConnectionBuilder()
         .withUrl(`${url}${path}/game`, { headers: { Cookie: cookie } })
         .build();
     await client.start();
     return { client, cookie, html };
+}
+
+test("a cross-site invite navigation does not replace a seat cookie omitted by the browser", async t => {
+    const url = await startApp(t);
+    const path = await createRoom(url);
+    const page = await fetch(url + path, { headers: { "Sec-Fetch-Site": "cross-site" } });
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.getSetCookie().some(cookie => cookie.startsWith("fibbage-seat=")), false);
+});
+
+test("the original host regains a scheduled lobby after their browser resumes", async t => {
+    const url = await startApp(t);
+    const path = await createRoom(url);
+    const host = await openRoom(url, path);
+    t.after(() => host.client.stop());
+    assert.equal(await host.client.invoke("Join", "Original host"), null);
+    const initial = await host.client.invoke("GetState");
+    const startsAt = new Date(Date.now() + 300_000).toISOString();
+    assert.equal(await host.client.invoke("ScheduleStart", startsAt), null);
+    const guest = await openRoom(url, path);
+    t.after(() => guest.client.stop());
+    assert.equal(await guest.client.invoke("Join", "Guest"), null);
+    await host.client.stop();
+    await waitForState(guest, view => view.host === view.you, "guest taking temporary host control");
+    await host.client.start();
+    const resumed = await host.client.invoke("GetState");
+    assert.equal(resumed.host, initial.you);
+    assert.equal(resumed.you, initial.you);
+    assert.equal(resumed.players.length, 2);
+    assert.equal(Date.parse(resumed.scheduledStart.startsAtUtc), Date.parse(startsAt));
+    assert.equal(await host.client.invoke("CancelScheduledStart"), null);
+});
+
+test("a lost browser cookie can be recovered with a private room code, not a display name", async t => {
+    const url = await startApp(t);
+    const path = await createRoom(url);
+    const otherPath = await createRoom(url);
+    const host = await openRoom(url, path);
+    t.after(() => host.client.stop());
+    assert.equal(await host.client.invoke("Join", "Original host"), null);
+    const initial = await host.client.invoke("GetState");
+
+    const prepared = await prepareSeat(url, path, host.cookie);
+    assert.equal(prepared.status, 200);
+    const { recoveryCode } = await prepared.json();
+    assert.match(recoveryCode, /^[0-9a-f]{32}$/);
+    assert.match(prepared.headers.get("cache-control"), /no-store/);
+    const renewed = prepared.headers.getSetCookie().find(cookie => cookie.startsWith(`${host.cookie};`));
+    assert.match(renewed, /samesite=lax/i);
+    assert.match(renewed, /httponly/i);
+
+    const publicInvite = await fetch(url + path);
+    assert.ok(!(await publicInvite.text()).includes(recoveryCode));
+    const guest = await openRoom(url, path);
+    t.after(() => guest.client.stop());
+    assert.match(await guest.client.invoke("Join", "Original host"), /already in use/i);
+    assert.equal((await prepareSeat(url, otherPath, guest.cookie, recoveryCode)).status, 400);
+    assert.equal((await prepareSeat(url, path, guest.cookie, "Original host")).status, 400);
+    const untrusted = await fetch(`${url}${path}/seat`, { method: "POST" });
+    assert.equal(untrusted.status, 400);
+
+    await host.client.stop();
+    const recovery = await prepareSeat(url, path, guest.cookie, recoveryCode);
+    assert.equal(recovery.status, 204);
+    const recoveryCookie = recovery.headers.getSetCookie().find(cookie => cookie.startsWith("fibbage-seat-recovery="));
+    assert.ok(recoveryCookie);
+    assert.match(recoveryCookie, new RegExp(`path=${path};`, "i"));
+    const recovered = await openRoom(url, path, `${guest.cookie}; ${recoveryCookie.split(";")[0]}`);
+    t.after(() => recovered.client.stop());
+    const view = await recovered.client.invoke("GetState");
+    assert.equal(view.you, initial.you);
+    assert.equal(view.host, initial.you);
+    assert.equal(view.players.length, 1);
+    assert.equal((await guest.client.invoke("GetState")).you, null);
+});
+
+function prepareSeat(url, path, cookie, recoveryCode) {
+    const headers = { "X-Fibbage-Seat": "1" };
+    if (cookie) headers.Cookie = cookie;
+    const body = recoveryCode === undefined ? undefined : new URLSearchParams({ recoveryCode });
+    return fetch(`${url}${path}/seat`, { method: "POST", headers, body });
 }
 
 test("security headers cover pages, static assets, and backend errors through an HTTPS proxy", async t => {
@@ -619,13 +762,17 @@ test("two games have separate rosters, host controls, notifications, and deadlin
                 let html = "";
                 response.setEncoding("utf8");
                 for await (const chunk of response) html += chunk;
-                resolve({ status: response.statusCode, cookies: response.headers["set-cookie"], html });
+                resolve({ status: response.statusCode, html });
             } catch (error) { reject(error); }
         }).on("error", reject);
     });
     assert.equal(proxiedPage.status, 200);
-    assert.match(proxiedPage.cookies.join("; "), /; secure/i);
     assert.ok(proxiedPage.html.includes(`https://fibbage.example.test${first}`));
+    const proxiedSeat = await fetch(`${url}${first}/seat`, {
+        method: "POST", headers: { "X-Fibbage-Seat": "1", "X-Forwarded-Proto": "https" }
+    });
+    assert.equal(proxiedSeat.status, 200);
+    assert.match(proxiedSeat.headers.getSetCookie().join("; "), /; secure/i);
 
     const browsers = [];
     async function joinRoom(path, name, cookie) {
@@ -931,6 +1078,10 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         const unready = await openBrowser();
         browsers.push(unready);
         assert.equal(await unready.client.invoke("Join", "Not ready"), null);
+        const unreadySeat = await prepareSeat(url, roomPath, unready.cookie);
+        assert.equal(unreadySeat.status, 200);
+        const { recoveryCode } = await unreadySeat.json();
+        assert.match(recoveryCode, /^[0-9a-f]{32}$/);
         const manualRounds = waitForState(guest, state => state.totalRounds === 1, "one planned round", { readCurrent: false });
         const manualChange = host.client.invoke("SetRounds", 1);
         const [manualLobby, manualError] = await Promise.all([manualRounds, manualChange]);
@@ -941,6 +1092,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(excluded.you, null);
         assert.equal(excluded.players.length, 3);
         assert.match(await unready.client.invoke("Join", "Not ready"), /game is in progress/i);
+        assert.equal((await prepareSeat(url, roomPath, null, recoveryCode)).status, 400);
         const writing = await waitForPhase(host, "Writing");
         assert.ok(writing.prompt);
         assert.equal(writing.category, "Star Wars");

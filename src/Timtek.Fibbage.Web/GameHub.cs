@@ -25,9 +25,9 @@ internal sealed class GameHub(GameRooms rooms) : Hub<IGameClient>
     public override async Task OnConnectedAsync()
     {
         var httpContext = Context.GetHttpContext();
-        var session = BrowserSession.Read(httpContext);
         var roomId = httpContext?.GetRouteValue("roomId") as string;
-        if (session is not Guid id || !Guid.TryParse(roomId, out var code) || rooms.Find(code) is not { } room)
+        if (httpContext is null || !Guid.TryParse(roomId, out var code) || rooms.Find(code) is not { } room
+            || BrowserSession.Read(httpContext, room) is not Guid id)
         {
             throw new HubException("This game room is unavailable. Open a valid invite to join.");
         }

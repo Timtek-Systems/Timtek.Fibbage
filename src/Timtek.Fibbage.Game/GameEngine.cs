@@ -190,11 +190,10 @@ public sealed class GameEngine
         }
 
         var players = state.Players;
-        var available = players.FirstOrDefault(seat => !seat.Online);
+        var ownerId = state.HostOwnerId ?? state.HostId;
         if (players.Length >= MaximumPlayers)
         {
-            var hostOwnerId = state.HostOwnerId ?? state.HostId;
-            available = players.FirstOrDefault(seat => !seat.Online && seat.Id != hostOwnerId);
+            var available = players.FirstOrDefault(seat => !seat.Online && seat.Id != ownerId);
             if (available is null)
             {
                 return new GameResult(state, "The lobby is full.");
@@ -210,17 +209,17 @@ public sealed class GameEngine
 
         var player = new Player(Guid.NewGuid(), action.Session, name);
         var firstHost = state.HostOwnerId is null && state.HostId is null;
-        var ownerId = state.HostOwnerId ?? state.HostId ?? player.Id;
+        var hostOwnerId = ownerId ?? player.Id;
         var updatedState = state with
         {
             Players = players.Add(player),
             HostId = state.HostId,
-            HostOwnerId = ownerId
+            HostOwnerId = hostOwnerId
         };
         if (state.HostId is null)
         {
             var reason = firstHost ? "InitialAssignment" : "ActingHostJoined";
-            updatedState = RecordHostChange(updatedState, player.Id, ownerId, null, reason, now);
+            updatedState = RecordHostChange(updatedState, player.Id, hostOwnerId, null, reason, now);
         }
         return new GameResult(updatedState);
     }

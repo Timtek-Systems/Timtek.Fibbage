@@ -10,6 +10,7 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
     internal const int ConnectionCapacity = 48;
     private readonly object gate = new();
     private readonly Dictionary<Guid, HashSet<string>> connections = [];
+    private readonly Dictionary<Guid, Guid> recoveryCodes = [];
     private readonly ILogger<GameRoom> logger = logger ?? NullLogger<GameRoom>.Instance;
     private GameState state = new();
     private int connectionCount;
@@ -35,6 +36,36 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
         lock (gate)
         {
             return engine.View(state, session);
+        }
+    }
+
+    internal Guid? GetRecoveryCode(Guid session)
+    {
+        lock (gate)
+        {
+            if (expired || !state.Players.Any(player => player.Session == session))
+            {
+                return null;
+            }
+
+            if (!recoveryCodes.TryGetValue(session, out var code))
+            {
+                code = Guid.NewGuid();
+                recoveryCodes.Add(session, code);
+            }
+
+            return code;
+        }
+    }
+
+    internal Guid? FindRecoverySession(Guid? code)
+    {
+        lock (gate)
+        {
+            return expired || code is null ? null : recoveryCodes
+                .Where(entry => entry.Value == code)
+                .Select(entry => (Guid?)entry.Key)
+                .FirstOrDefault();
         }
     }
 
@@ -158,6 +189,17 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
             && result.State.ScheduledStartMissed && schedule.StartsAtUtc > emptySince)
         {
             emptySince = schedule.StartsAtUtc;
+        }
+
+        if (changed && (action is Join or Reset || result.State.Players.Length < state.Players.Length))
+        {
+            foreach (var session in recoveryCodes.Keys)
+            {
+                if (!result.State.Players.Any(player => player.Session == session))
+                {
+                    recoveryCodes.Remove(session);
+                }
+            }
         }
 
         state = result.State;

@@ -40,7 +40,7 @@
         else
         {
         <nav aria-label="Games"><a href="@Url.Content("~/")">Create or join another game</a></nav>
-        <p id="connection" data-game-endpoint="@Model.GameEndpoint" role="status">Connecting to the game&hellip;</p>
+        <p id="connection" data-game-endpoint="@Model.GameEndpoint" data-seat-endpoint="@Model.SeatEndpoint" role="status">Connecting to the game&hellip;</p>
         <p id="error" role="alert" hidden></p>
         <section id="join" aria-labelledby="join-title" hidden>
             <h2 id="join-title">Join the game</h2>
@@ -132,6 +132,20 @@
             <ol id="players"></ol>
             <button id="reset" type="button" hidden>Play again with this group</button>
         </section>
+        <form id="recover-seat" hidden>
+            <label for="recovery-code">Already joined? Enter your private seat recovery code</label>
+            <input id="recovery-code" maxlength="32" autocomplete="off" spellcheck="false" required>
+            <button id="recover-seat-button" class="secondary">Recover my seat</button>
+        </form>
+        <details id="seat-recovery" hidden>
+            <summary>Seat recovery</summary>
+            <p>Save this code in case you change browsers or lose your cookies. Keep it private: anyone with the code and room link can use your seat.</p>
+            <button id="show-recovery-code" type="button" class="secondary">Show my recovery code</button>
+            <div id="saved-recovery-code" hidden>
+                <label for="private-recovery-code">Your private seat recovery code</label>
+                <input id="private-recovery-code" readonly>
+            </div>
+        </details>
         <section id="host-controls" aria-labelledby="host-controls-title" hidden>
             <h2 id="host-controls-title">Host controls</h2>
             <label for="host-target">Transfer host ownership to</label>

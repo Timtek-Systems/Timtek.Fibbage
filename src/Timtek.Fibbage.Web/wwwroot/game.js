@@ -1,8 +1,9 @@
 "use strict";
 
 const byId = id => document.getElementById(id);
+const connectionEndpoints = byId("connection").dataset;
 const connection = new signalR.HubConnectionBuilder()
-    .withUrl(byId("connection").dataset.gameEndpoint)
+    .withUrl(connectionEndpoints.gameEndpoint)
     .withAutomaticReconnect([0, 1000, 3000, 5000])
     .build();
 
@@ -23,6 +24,10 @@ const packInputs = new Map();
 let timerEndsAt = null;
 let answerSignature;
 let roundNumber;
+let connecting = false;
+let roomUnavailable = false;
+let retryTimer;
+let retryDelay = 1000;
 
 function show(id, visible) {
     byId(id).hidden = !visible;
@@ -239,6 +244,8 @@ function render(view) {
     const me = view.players.find(player => player.id === view.you);
     const host = me && me.id === view.host;
     show("join", !me && inLobby);
+    show("recover-seat", !me);
+    show("seat-recovery", Boolean(me));
     show("lobby", Boolean(me) && inLobby);
     show("round", Boolean(me) && !inLobby && !finished);
     show("standings", view.players.length > 0);
@@ -482,7 +489,60 @@ function copyInviteAsHtml(html, plainText) {
     }
 }
 
+function prepareSeat(body) {
+    return fetch(connectionEndpoints.seatEndpoint, {
+        method: "POST",
+        headers: { "X-Fibbage-Seat": "1" },
+        mode: "same-origin",
+        signal: AbortSignal.timeout(10000),
+        body
+    });
+}
+
+async function showRecoveryCode() {
+    showError("");
+    try {
+        const response = await prepareSeat();
+        if (!response.ok) throw new Error(`Seat request failed: ${response.status}`);
+        const { recoveryCode } = await response.json();
+        if (!recoveryCode) {
+            showError("No seat was found for this browser. Reopen the room to reconnect.");
+            return;
+        }
+        byId("private-recovery-code").value = recoveryCode;
+        show("saved-recovery-code", true);
+    } catch (error) {
+        console.error(error);
+        showError("Couldn't load your seat recovery code. Please try again.");
+    }
+}
+
+async function recoverSeat() {
+    const button = byId("recover-seat-button");
+    if (button.disabled) return;
+    button.disabled = true;
+    showError("");
+    try {
+        const recoveryCode = byId("recovery-code").value.trim();
+        const body = new URLSearchParams({ recoveryCode });
+        const response = await prepareSeat(body);
+        if (response.status === 400) {
+            showError("That recovery code isn't valid for this room.");
+            return;
+        }
+        if (!response.ok) throw new Error(`Seat recovery failed: ${response.status}`);
+        globalThis.location.reload();
+    } catch (error) {
+        console.error(error);
+        showError("Couldn't recover your seat. Please try again.");
+    } finally {
+        button.disabled = false;
+    }
+}
+
 handleForm("join-form", () => submit("Join", byId("name").value));
+handleForm("recover-seat", recoverSeat);
+byId("show-recovery-code").addEventListener("click", showRecoveryCode);
 handleForm("start-form", () => submit("Start"));
 handleForm("schedule-form", scheduleStart);
 byId("round-count").addEventListener("change", changeRoundCount);
@@ -506,16 +566,56 @@ connection.onreconnected(() => {
     showError("");
     void refresh();
 });
-connection.onclose(() => connectionStatus("Disconnected. Refresh the page to reconnect."));
+connection.onclose(() => {
+    connectionStatus("Connection lost. Reconnecting…");
+    scheduleReconnect();
+});
 
-async function connect() {
-    try {
-        await connection.start();
-        await refresh();
-    } catch (error) {
-        console.error(error);
-        connectionStatus("Couldn't connect. Refresh the page to retry.");
+function scheduleReconnect() {
+    if (roomUnavailable || retryTimer !== undefined) return;
+    retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void connect();
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 15000);
+}
+
+function resumeConnection() {
+    if (connection.state === signalR.HubConnectionState.Connected) {
+        void refresh();
+    } else if (connection.state === signalR.HubConnectionState.Disconnected) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+        void connect();
     }
 }
 
+async function connect() {
+    if (connecting || roomUnavailable || connection.state !== signalR.HubConnectionState.Disconnected) return;
+    connecting = true;
+    try {
+        const response = await prepareSeat();
+        if (response.status === 404) {
+            roomUnavailable = true;
+            connectionStatus("This game room no longer exists or has expired.");
+            return;
+        }
+        if (!response.ok) throw new Error(`Seat request failed: ${response.status}`);
+        await connection.start();
+        retryDelay = 1000;
+        await refresh();
+    } catch (error) {
+        console.error(error);
+        connectionStatus("Couldn't connect. Retrying…");
+        scheduleReconnect();
+    } finally {
+        connecting = false;
+    }
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resumeConnection();
+});
+globalThis.addEventListener?.("online", resumeConnection);
+globalThis.addEventListener?.("pageshow", resumeConnection);
 void connect();

@@ -16,6 +16,8 @@ internal sealed class GameContext
     public GameView View { get; set; }
     public GameView OtherView { get; set; }
     public int ExpectedPlayerCountAfterJoining { get; set; }
+    public Guid ExpectedHostId { get; set; }
+    public Player ExpectedOwner { get; set; }
     public long ExpectedVoteTimeMilliseconds { get; set; }
     public (string Name, int? Rank, string Note)[] ExpectedStandings { get; set; }
 }
@@ -77,6 +79,15 @@ internal sealed class GameContextBuilder
         return this;
     }
 
+    internal GameContextBuilder WithScheduledHostReturning()
+    {
+        var scheduledStart = new ScheduleStart(Host.Session, GameContext.Now.AddHours(2));
+        context.State = context.Engine.Apply(context.State, scheduledStart).State;
+        SendHostAway();
+        context.Action = new SetPresence(Host.Session, true);
+        return this;
+    }
+
     internal GameContextBuilder HostDisconnectsInProgress()
     {
         SetRound(GamePhase.Writing, GameContext.Now.AddSeconds(20));
@@ -93,6 +104,29 @@ internal sealed class GameContextBuilder
             HostOwnerId = Host.Id
         };
         context.Action = new SetPresence(Host.Session, true);
+        return this;
+    }
+
+    internal GameContextBuilder WithHostReturningAfterEveryoneLeaves()
+    {
+        SendHostAway();
+        var guestLeaves = new SetPresence(Guest.Session, false);
+        context.State = context.Engine.Apply(context.State, guestLeaves).State;
+        var thirdLeaves = new SetPresence(Third.Session, false);
+        context.State = context.Engine.Apply(context.State, thirdLeaves).State;
+        var thirdReturns = new SetPresence(Third.Session, true);
+        context.State = context.Engine.Apply(context.State, thirdReturns).State;
+        context.Action = new SetPresence(Host.Session, true);
+        return this;
+    }
+
+    internal GameContextBuilder WithActingHostReopeningLobby()
+    {
+        CompletedGame();
+        SendHostAway();
+        context.ExpectedOwner = Host with { Online = false };
+        context.State = context.State with { HostId = Guest.Id, HostGraceDeadlineUtc = null };
+        context.Action = new Reset(Guest.Session);
         return this;
     }
 
@@ -145,6 +179,24 @@ internal sealed class GameContextBuilder
         };
         context.Action = new Reset(Guest.Session);
         return this;
+    }
+
+    internal GameContextBuilder WithNewPlayerJoiningFullLobbyWhileOwnerIsAway()
+    {
+        var guests = Enumerable.Range(1, 23).Select(index =>
+            new Player(Guid.NewGuid(), Guid.NewGuid(), $"Guest {index}", Online: index != 23));
+        context.State = context.State with { Players = [Host, .. guests] };
+        SendHostAway();
+        context.ExpectedOwner = Host with { Online = false };
+        context.Action = new Join(Guest.Session, Guest.Name);
+        return this;
+    }
+
+    private void SendHostAway()
+    {
+        var hostLeaves = new SetPresence(Host.Session, false);
+        context.State = context.Engine.Apply(context.State, hostLeaves).State;
+        context.ExpectedHostId = Host.Id;
     }
 
     internal GameContextBuilder TransferHostToGuest()
@@ -569,6 +621,42 @@ internal class when_the_host_selects_an_offline_transfer_target : with_game_cont
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It should_reject_the_transfer = () => Context.Result.Error.ShouldNotBeNull();
     It should_keep_the_host_unchanged = () => Context.Result.State.HostId.ShouldEqual(Context.State.HostId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_scheduled_game_host_reconnects_after_a_guest_took_over : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.WithScheduledHostReturning().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_restore_host_control = () => Context.Result.State.HostId.ShouldEqual(Context.ExpectedHostId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_host_reconnects_after_the_room_empties_and_a_guest_returns_first : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.WithHostReturningAfterEveryoneLeaves().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_restore_host_control = () => Context.Result.State.HostId.ShouldEqual(Context.ExpectedHostId);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_the_acting_host_reopens_the_lobby_while_the_owner_is_away : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.WithActingHostReopeningLobby().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_keep_the_original_hosts_seat = () => Context.Result.State.Players.ShouldContain(Context.ExpectedOwner);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "HostHandoff")]
+internal class when_a_new_player_joins_a_full_lobby_with_the_host_and_another_player_away : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.WithNewPlayerJoiningFullLobbyWhileOwnerIsAway().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_keep_the_original_hosts_seat = () => Context.Result.State.Players.ShouldContain(Context.ExpectedOwner);
 }
 
 [Tags("GameEngine")]

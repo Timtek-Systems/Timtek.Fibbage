@@ -398,8 +398,14 @@ Works on:
 
 Razor Pages and browser JavaScript render player-specific views and send actions.
 The browser countdown is informational; only the server accepts submissions and
-advances phases. The same browser can refresh or briefly disconnect and reconnect without losing its
-seat or host ownership.
+advances phases. A browser can refresh, sleep, or close and reopen the same room
+link without losing its seat while the room and seat still exist. If the
+original host disconnects, a connected player acts as host until the original
+host returns. Players can save a private, room-specific recovery code to reclaim
+their seat if their browser cookie is lost.
+seat or host ownership. If the original host disconnects, a connected player
+acts as host until the original host returns. Players can save a private,
+room-specific recovery code to reclaim their seat if their browser cookie is lost.
 
 The start page displays the Timtek Systems name and logo using the company style
 guide's Segoe UI typography and blue-to-purple palette.

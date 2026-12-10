@@ -71,6 +71,11 @@ internal sealed class SignalRPlayer : ILoadPlayer
             {
                 throw new InvalidOperationException("The server did not return a Fibbage room page.");
             }
+            var seatUrl = new Uri(room.AbsoluteUri.TrimEnd('/') + "/seat");
+            using var request = new HttpRequestMessage(HttpMethod.Post, seatUrl);
+            request.Headers.Add("X-Fibbage-Seat", "1");
+            using var prepared = await http.SendAsync(request, cancellationToken);
+            prepared.EnsureSuccessStatusCode();
             return true;
         });
         await metrics.MeasureAsync("Connect", async () =>
