@@ -77,9 +77,9 @@ internal sealed class QuestionHistoryContextBuilder
         QuestionPack[] packs = [new("current-pack", "Current Pack", [.. questions])];
         var store = new QuestionHistoryFile(fileSystem, directory);
         var engine = new GameEngine(new FixedClock(), new Random(12), packs, store);
-        var host = new Player(Guid.NewGuid(), Guid.NewGuid(), "Ada");
-        var secondPlayer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Grace");
-        var thirdPlayer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Katherine");
+        var host = new Player(Guid.NewGuid(), Guid.NewGuid(), "Ada", Ready: true);
+        var secondPlayer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Grace", Ready: true);
+        var thirdPlayer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Katherine", Ready: true);
         var inProgress = previousPlan.Length > 0;
         var state = new GameState
         {

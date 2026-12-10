@@ -16,9 +16,9 @@ abstract class QuestionPackContext
 
     Establish context = () =>
     {
-        var host = new Player(Guid.NewGuid(), HostSession, "Ada");
-        var guest = new Player(Guid.NewGuid(), GuestSession, "Grace");
-        var third = new Player(Guid.NewGuid(), Guid.NewGuid(), "Katherine");
+        var host = new Player(Guid.NewGuid(), HostSession, "Ada", Ready: true);
+        var guest = new Player(Guid.NewGuid(), GuestSession, "Grace", Ready: true);
+        var third = new Player(Guid.NewGuid(), Guid.NewGuid(), "Katherine", Ready: true);
         var general = new Question("Science", "The closest planet to the Sun is ___.", "Mercury", "Mercury has the smallest orbit.");
         var duplicate = DuneQuestion with { Prompt = " The Desert Planet is ___. " };
         Engine = new GameEngine(new FixedClock(), new Random(12),

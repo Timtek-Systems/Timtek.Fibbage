@@ -226,8 +226,26 @@ internal sealed class GameContextBuilder
 
     internal GameContextBuilder StartGame(bool asHost)
     {
-        context.State = context.State with { LobbyRounds = 1 };
+        context.State = context.State with
+        {
+            LobbyRounds = 1,
+            Players = [Host with { Ready = true }, Guest with { Ready = true }, Third with { Ready = true }]
+        };
         context.Action = new Start(asHost ? Host.Session : Guest.Session);
+        return this;
+    }
+
+    internal GameContextBuilder WithThirdPlayerNotReady()
+    {
+        context.State = context.State with { Players = context.State.Players.SetItem(2, Third) };
+        return this;
+    }
+
+    internal GameContextBuilder WithUnreadyHostAndThreeReadyPlayers()
+    {
+        var fourth = new Player(Guid.NewGuid(), Guid.NewGuid(), "Margaret", Ready: true);
+        var players = context.State.Players.SetItem(0, Host);
+        context.State = context.State with { Players = players.Add(fourth) };
         return this;
     }
 
@@ -642,12 +660,32 @@ internal class when_a_new_player_joins_a_full_lobby_with_the_host_and_another_pl
 }
 
 [Tags("GameEngine")]
-internal class when_the_host_starts_a_game_with_three_connected_players : with_game_context
+internal class when_the_host_starts_a_game_with_three_connected_ready_players : with_game_context
 {
     Establish context = () => Context = ContextBuilder.StartGame(asHost: true).Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It opens_the_question_preview = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Question);
     It schedules_five_seconds_for_the_preview = () => Context.Result.State.DeadlineUtc.ShouldEqual(GameContext.Now.AddSeconds(5));
+}
+
+[Tags("GameEngine", "Readiness")]
+internal class when_a_manual_start_has_only_two_ready_players : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.StartGame(asHost: true).WithThirdPlayerNotReady().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_reject_the_start = () => Context.Result.Error.ShouldNotBeNull();
+    It should_keep_all_players_in_the_lobby = () => Context.Result.State.ShouldBeTheSameAs(Context.State);
+}
+
+[Tags("GameEngine", "Readiness", "HostHandoff")]
+internal class when_an_unready_host_starts_with_three_ready_players : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.StartGame(asHost: true).WithUnreadyHostAndThreeReadyPlayers().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_open_the_question_preview = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Question);
+    It should_include_only_ready_players = () => Context.Result.State.Players.SequenceEqual(Context.State.Players.Skip(1)).ShouldBeTrue();
+    It should_give_host_controls_to_the_first_eligible_player = () => Context.Result.State.HostId.ShouldEqual(Context.State.Players[1].Id);
+    It should_transfer_ownership_to_the_new_host = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.Result.State.HostId);
 }
 
 [Tags("GameEngine")]

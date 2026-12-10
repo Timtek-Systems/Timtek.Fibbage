@@ -394,7 +394,7 @@ public sealed class GameEngine
 
         if (PlayersNeededToStart(state) > 0)
         {
-            return new GameResult(state, "At least three connected players are needed.");
+            return new GameResult(state, "At least three connected players must be ready.");
         }
 
         var rounds = GetLobbyRounds(state);
@@ -466,7 +466,17 @@ public sealed class GameEngine
     private GameState StartRounds(GameState state, DateTime now)
     {
         var rounds = GetLobbyRounds(state);
-        var starting = state with { ScheduledStart = null, ScheduledStartMissed = false };
+        var players = state.Players.RemoveAll(player => !player.Ready);
+        var starting = state with { Players = players, ScheduledStart = null, ScheduledStartMissed = false };
+        var hostId = players.Any(player => player.Id == state.HostId)
+            ? state.HostId : players.First(player => player.Online).Id;
+        var ownerId = state.HostOwnerId ?? state.HostId;
+        var ownerRemoved = !players.Any(player => player.Id == ownerId);
+        if (hostId != state.HostId || ownerRemoved)
+        {
+            starting = RecordHostChange(starting, hostId, ownerRemoved ? hostId : ownerId,
+                ownerRemoved ? null : state.HostGraceDeadlineUtc, "ReadinessAtStart", now);
+        }
         return BeginRound(starting, now, rounds);
     }
 
@@ -703,7 +713,7 @@ public sealed class GameEngine
         FindPlayer(state, session) is { Online: true } player && player.Id == state.HostId;
 
     private static int PlayersNeededToStart(GameState state) =>
-        Math.Max(0, MinimumPlayers - state.Players.Count(player => player.Online));
+        Math.Max(0, MinimumPlayers - state.Players.Count(player => player.Online && player.Ready));
 
     private static bool IsValidText([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value, int maxLength) =>
         value is { Length: > 0 } && value.Length <= maxLength && !value.Any(char.IsControl);

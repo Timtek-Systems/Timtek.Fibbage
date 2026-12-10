@@ -191,7 +191,7 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
             emptySince = schedule.StartsAtUtc;
         }
 
-        if (changed && action is Join or Reset)
+        if (changed && (action is Join or Reset || result.State.Players.Length < state.Players.Length))
         {
             foreach (var session in recoveryCodes.Keys)
             {

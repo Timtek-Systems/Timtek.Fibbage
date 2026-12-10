@@ -12,7 +12,7 @@ public sealed record GameView(GamePhase Phase, DateTime ServerUtc, DateTime? Dea
     /// <summary>Gets the start scheduled by the host, if any.</summary>
     public ScheduledStart? ScheduledStart { get; init; }
 
-    /// <summary>Indicates that a scheduled start expired without enough connected players.</summary>
+    /// <summary>Indicates that a scheduled start expired without enough connected, ready players.</summary>
     public bool ScheduledStartMissed { get; init; }
 
     /// <summary>Available packs and their enabled states in the lobby, without question contents.</summary>

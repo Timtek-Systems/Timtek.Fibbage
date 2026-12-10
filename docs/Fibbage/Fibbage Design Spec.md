@@ -80,11 +80,14 @@ Lobby displays:
 - Planned round count
 - Scheduled start time and countdown, when set
 
-The host can start manually with at least three connected players, or schedule a
-future start. The host can change the round count until the game starts, without
-moving the scheduled start time. The host can also change or cancel the
-schedule. At the scheduled time, the game starts if at least three players are
-connected; otherwise, the schedule expires and the lobby stays open.
+Players use **Mark ready** at the top of the lobby to take part. The lobby highlights
+this action for unready players in the final minute before a scheduled start.
+The host can start manually with at least three connected, ready players, or schedule
+a future start. The host can change the round count until the game starts, without
+moving the scheduled start time. The host can also change or cancel the schedule.
+At the scheduled time, the game starts if at least three connected players are ready;
+otherwise, the schedule expires and the lobby stays open. On a successful start, any
+unready players are removed from the roster.
 
 ---
 
@@ -362,13 +365,15 @@ Responsibilities:
 - Score rounds
 - Broadcast updates
 
-The first player owns host. The host can start with at least three connected players;
-readiness is visible but does not gate the start. The server advances all timed phases.
+The first player owns host. The server advances all timed phases.
 A disconnected owner retains host controls for a 60-second reconnection grace period.
 If the owner does not return, the earliest connected player becomes acting host. The
 owner automatically reclaims host controls when their browser reconnects. Host ownership
 can also be explicitly transferred to a connected player or relinquished to the next
 connected player. Record host events with their reason.
+If the current host is removed at the start, the earliest remaining connected player
+becomes host. If the owner is removed, ownership transfers to the host who remains
+or takes over.
 
 Active game seats are retained through disconnects. Before a game, an offline seat can be
 reused if the lobby fills up, but the host owner's seat remains reserved. After the
