@@ -44,7 +44,7 @@ public sealed record PlayerView(Guid Id, string Name, bool Online, bool Ready, i
     /// <summary>Gets the final place, shared by players who remain tied.</summary>
     public int? FinalRank { get; init; }
 
-    /// <summary>Gets the final score annotation for a player whose point total is tied.</summary>
+    /// <summary>Gets the final annotation for a shared rank or the reason this player placed below a player with the same score.</summary>
     public string? ScoreTieBreak { get; init; }
 }
 

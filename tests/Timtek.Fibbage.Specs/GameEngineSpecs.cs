@@ -410,24 +410,26 @@ internal sealed class GameContextBuilder
     {
         CompletedGame();
         var slowerHighScorer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Dorothy", Score: 1500) { VoteTimeMilliseconds = 30000 };
-        var fasterLowScorer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Margaret", Score: 500) { VoteTimeMilliseconds = 5 };
+        var fasterLowScorer = new Player(Guid.NewGuid(), Guid.NewGuid(), "Margaret", Score: 500, Correct: 1) { VoteTimeMilliseconds = 5 };
+        var fasterWithFewerCorrectVotes = new Player(Guid.NewGuid(), Guid.NewGuid(), "Joan", Score: 1000) { VoteTimeMilliseconds = 16000 };
         context.State = context.State with
         {
             Players =
             [
                 Host with { Score = 1000, VoteTimeMilliseconds = 16001 },
-                Guest with { Score = 1000, VoteTimeMilliseconds = 16000 },
-                Third with { Score = 1000, VoteTimeMilliseconds = 16000 },
-                slowerHighScorer, fasterLowScorer
+                Guest with { Score = 1000, Correct = 1, VoteTimeMilliseconds = 16001 },
+                Third with { Score = 1000, Correct = 1, VoteTimeMilliseconds = 16001 },
+                slowerHighScorer, fasterLowScorer, fasterWithFewerCorrectVotes
             ]
         };
         context.ExpectedStandings =
         [
             ("Dorothy", 1, null),
-            ("Grace", 2, "(tied)"),
-            ("Katherine", 2, "(tied)"),
-            ("Ada", 4, "(tie break: 16.001 seconds)"),
-            ("Margaret", 5, null)
+            ("Grace", 2, "Tied"),
+            ("Katherine", 2, "Tied"),
+            ("Joan", 4, "Fewer correct votes than rank 2 (0 vs. 1)"),
+            ("Ada", 5, "Slower total voting time than Joan (16.001 s vs. 16.000 s)"),
+            ("Margaret", 6, null)
         ];
         return this;
     }
@@ -939,7 +941,7 @@ internal class when_the_final_leaderboard_has_both_resolved_and_exact_ties : wit
 {
     Establish context = () => Context = ContextBuilder.CompletedGameWithTiedScores().Build();
     Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
-    It should_rank_by_score_then_time_and_show_exact_ties_as_shared_places = () =>
+    It should_rank_by_score_correct_votes_then_time_and_explain_ties = () =>
         Context.View.Players.Select(player => (player.Name, player.FinalRank, player.ScoreTieBreak))
             .ShouldEqual(Context.ExpectedStandings);
 }

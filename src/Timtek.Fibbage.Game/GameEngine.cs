@@ -122,21 +122,28 @@ public sealed class GameEngine
         };
     }
 
-    /// <summary>Ranks players at the end of a game, breaking score ties by cumulative voting time.</summary>
+    /// <summary>Ranks players by score, correct votes, then cumulative voting time, with shared ranks for exact ties.</summary>
     public static ImmutableArray<PlayerView> FinalStandings(ImmutableArray<Player> players)
     {
         var standings = ImmutableArray.CreateBuilder<PlayerView>(players.Length);
-        var scoreCounts = players.CountBy(player => player.Score).ToDictionary();
         var placements = players.OrderByDescending(player => player.Score)
+            .ThenByDescending(player => player.Correct)
             .ThenBy(player => player.VoteTimeMilliseconds)
-            .GroupBy(player => (player.Score, player.VoteTimeMilliseconds));
+            .GroupBy(player => (player.Score, player.Correct, player.VoteTimeMilliseconds));
+        (Player Player, string Label)? higherPlacement = null;
 
         foreach (var placement in placements)
         {
             var rank = standings.Count + 1;
-            var note = scoreCounts[placement.Key.Score] == 1 ? null :
-                placement.Count() > 1 ? "(tied)" :
-                FormattableString.Invariant($"(tie break: {placement.Key.VoteTimeMilliseconds / 1000m:F3} seconds)");
+            var representative = placement.First();
+            var tied = placement.Count() > 1;
+            var note = tied ? "Tied" : null;
+            if (higherPlacement is { } higher && higher.Player.Score == representative.Score)
+            {
+                var reason = ExplainTieBreak(representative, higher.Player, higher.Label);
+                note = tied ? $"Tied. {reason}" : reason;
+            }
+
             var playersAtRank = placement.Select(player => new PlayerView(player.Id, player.Name, player.Online,
                 player.Ready, player.Score, player.Correct, player.Fooled, 0, player.BestBluff, player.BestBluffVotes)
             {
@@ -144,10 +151,16 @@ public sealed class GameEngine
                 ScoreTieBreak = note
             });
             standings.AddRange(playersAtRank);
+            higherPlacement = (representative, tied ? $"rank {rank}" : representative.Name);
         }
 
         return standings.MoveToImmutable();
     }
+
+    private static string ExplainTieBreak(Player player, Player higherPlayer, string higherLabel) =>
+        player.Correct != higherPlayer.Correct
+            ? $"Fewer correct votes than {higherLabel} ({player.Correct} vs. {higherPlayer.Correct})"
+            : FormattableString.Invariant($"Slower total voting time than {higherLabel} ({player.VoteTimeMilliseconds / 1000m:F3} s vs. {higherPlayer.VoteTimeMilliseconds / 1000m:F3} s)");
 
     private static ImmutableArray<PlayerView> CurrentStandings(GameState state, ImmutableDictionary<Guid, int> points)
     {

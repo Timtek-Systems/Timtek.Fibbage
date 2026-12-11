@@ -124,8 +124,7 @@ function renderStandings(view, finished) {
 
         const points = player.roundPoints;
         const delta = points ? ` (${points > 0 ? "+" : ""}${points.toLocaleString()})` : "";
-        const tieBreak = finished && player.scoreTieBreak ? ` ${player.scoreTieBreak}` : "";
-        const entry = item(`${label} — ${player.score.toLocaleString()}${delta}${tieBreak}`);
+        const entry = item(`${label} — ${player.score.toLocaleString()}${delta}`);
         if (player.inputComplete && (view.phase === "Writing" || view.phase === "Voting")) {
             const check = document.createElement("span");
             const status = view.phase === "Writing" ? "Bluff submitted" : "Vote recorded";
@@ -138,6 +137,11 @@ function renderStandings(view, finished) {
         }
         if (finished) {
             entry.value = player.finalRank;
+            if (player.scoreTieBreak) {
+                const tieBreak = document.createElement("small");
+                tieBreak.textContent = player.scoreTieBreak;
+                entry.append(tieBreak);
+            }
             const details = document.createElement("small");
             const best = player.bestBluff ? ` · Best bluff: ${player.bestBluff} (${player.bestBluffVotes})` : "";
             details.textContent = `${player.correct} correct · ${player.fooled} fooled${best}`;

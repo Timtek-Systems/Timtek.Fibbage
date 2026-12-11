@@ -378,3 +378,4 @@ depending on the exchange rate.
 | 2026-12-10 | Merged lobby readiness with seat recovery and invalidated recovery codes when unready seats are removed. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-10 | Removed generated NCrunch caches from version control and expanded artifact ignores. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-10 | Merged the NCrunch artifact cleanup into lobby readiness. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-11 | Ranked final score ties by correct votes before voting time, kept shared ranks for exact ties, and explained the rules in How to play. | Pending | 131.99 | Pending | $1.32 |

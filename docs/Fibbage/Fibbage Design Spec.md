@@ -227,9 +227,9 @@ voting deadline. Both penalties apply if a player misses both.
 
 ## Final Leaderboard Tie Break
 
-Rank players by total points, then by the shortest cumulative voting time. Measure each round from when voting opens on the server to the player's first valid vote, in whole milliseconds. If the player does not vote before the deadline, count the entire 20-second window, even if they disconnect.
+Rank players by highest total points, then by most correct votes, then by shortest cumulative voting time. Measure each round from when voting opens on the server to the player's first valid vote, in whole milliseconds. If the player does not vote before the deadline, count the entire 20-second window, even if they disconnect.
 
-For players with equal scores, show `(tie break: xx.xxx seconds)` after the score. Players with equal scores and equal voting times share a rank and show `(tied)` instead.
+Players equal on all three share a rank and are marked `Tied`. The next distinct rank skips the places occupied by the tied players (for example, `1, 2, 2, 4`). Below a score, explain why a player placed below the previous distinct rank with the same score. Show only the deciding criterion, and display voting times to three decimal places only when they decided the placement.
 
 ---
 

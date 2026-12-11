@@ -64,7 +64,9 @@ internal sealed class OperatorGameContextBuilder
         {
             RoomId = Guid.NewGuid(),
             State = state,
-            ExpectedStandings = scoreTie ? [("Guest", 1, "(tie break: 2.005 seconds)"), ("Host", 2, "(tie break: 20.000 seconds)")] : []
+            ExpectedStandings = scoreTie
+                ? [("Guest", 1, null), ("Host", 2, "Slower total voting time than Guest (20.000 s vs. 2.005 s)")]
+                : []
         };
     }
 }

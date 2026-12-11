@@ -59,7 +59,11 @@
                 @foreach (var score in view.Scores)
                 {
                     <li value="@score.FinalRank">
-                        <strong>@score.Name</strong> &mdash; @score.Total pts @score.ScoreTieBreak
+                        <strong>@score.Name</strong> &mdash; @score.Total pts
+                        @if (score.ScoreTieBreak is { } tieBreak)
+                        {
+                            <small>@tieBreak</small>
+                        }
                         @if (score.RoundPoints is { } points)
                         {
                             <small>@points.ToString("+0;-0;0") this round</small>
