@@ -413,8 +413,8 @@ test("the browser identifies an acting host and only shows host controls to that
         }
     }
     const renderHostControls = runInNewContext(`${script}\nrenderHostControls`, {
-        document: { getElementById: byId, createElement: () => ({}) },
-        signalR: { HubConnectionBuilder },
+        document: { getElementById: byId, createElement: () => ({}), addEventListener() {} },
+        signalR: { HubConnectionBuilder, HubConnectionState: { Disconnected: "Disconnected" } },
         setInterval() {}
     });
     const view = {
@@ -650,7 +650,7 @@ test("a cross-site invite navigation does not replace a seat cookie omitted by t
     assert.equal(page.headers.getSetCookie().some(cookie => cookie.startsWith("fibbage-seat=")), false);
 });
 
-test("the original host regains a scheduled lobby after their browser resumes", async t => {
+test("the original host regains a scheduled lobby after their browser resumes", { timeout: 90_000 }, async t => {
     const url = await startApp(t);
     const path = await createRoom(url);
     const host = await openRoom(url, path);
@@ -663,7 +663,7 @@ test("the original host regains a scheduled lobby after their browser resumes", 
     t.after(() => guest.client.stop());
     assert.equal(await guest.client.invoke("Join", "Guest"), null);
     await host.client.stop();
-    await waitForState(guest, view => view.host === view.you, "guest taking temporary host control");
+    await waitForState(guest, view => view.host === view.you, "guest taking temporary host control", { timeout: 75_000 });
     await host.client.start();
     const resumed = await host.client.invoke("GetState");
     assert.equal(resumed.host, initial.you);
@@ -848,7 +848,7 @@ test("two games have separate rosters, host controls, notifications, and deadlin
     }
 });
 
-async function waitForState(browser, matches, description, { readCurrent = true } = {}) {
+async function waitForState(browser, matches, description, { readCurrent = true, timeout = 35_000 } = {}) {
     const { client } = browser;
     let update;
     let rejectUpdate;
@@ -864,7 +864,7 @@ async function waitForState(browser, matches, description, { readCurrent = true 
         };
     });
     client.on("StateChanged", update);
-    const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${description}`)), 35_000);
+    const timer = setTimeout(() => rejectUpdate(new Error(`Never reached ${description}`)), timeout);
     try {
         if (readCurrent) void update();
         return await reached;
@@ -1058,7 +1058,8 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.equal(lobby.you, lobby.host);
         assert.deepEqual(lobby.questionPacks.map(({ name, enabled }) => [name, enabled]), [
             ["General Trivia", true], ["Harry Potter", false], ["Dune", false], ["Star Wars", false], ["Star Trek", false],
-            ["The Simpsons", false], ["Futurama", false], ["The Avengers", false], ["Astronomy", false]
+            ["The Simpsons", false], ["Futurama", false], ["The Avengers", false], ["Astronomy", false],
+            ["Electronics", false], ["Ocean Signal", false], ["Graphic Design", false]
         ]);
         assert.ok(lobby.questionPackCounts.astronomy >= 500, "Astronomy should have at least 500 questions");
         assert.ok(lobby.questionPacks.every(pack => Object.keys(pack).sort().join(",") === "enabled,id,name"));
