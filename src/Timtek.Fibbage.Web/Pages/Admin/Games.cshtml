@@ -15,9 +15,12 @@
         <a href="/admin/games" aria-current="@(Model.Observation is null ? "page" : null)">Game dashboard</a>
         <a href="/admin/metrics">Metrics</a>
     </nav>
-    @if (Model.Observation is not null)
+    @if (Model.Observation is { } observation)
     {
-        <nav aria-label="Dashboard"><a href="@Url.Page("/Admin/Games", values: new { roomId = "" })">Back to all games</a></nav>
+        <nav class="operator-nav" aria-label="Dashboard">
+            <a href="@Url.Page("/Admin/Games", values: new { roomId = "" })">Back to all games</a>
+            <a href="@Url.Page("/Admin/Display", values: new { roomId = observation.Room.Id.ToString("N") })">Open presentation view</a>
+        </nav>
         <p class="operator-note">Observer only. Unrevealed bluffs are visible here, so don&rsquo;t share this screen with players.</p>
     }
     <p id="operator-status" class="operator-note" role="status">Auto-refreshes every five seconds when JavaScript is enabled.</p>

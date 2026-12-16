@@ -49,8 +49,13 @@ builder.Services.AddSingleton(services =>
     var engine = services.GetRequiredService<GameEngine>();
     var clock = services.GetRequiredService<TimeProvider>();
     var hub = services.GetRequiredService<IHubContext<GameHub, IGameClient>>();
+    var displays = services.GetRequiredService<IHubContext<RoomDisplayHub, IGameClient>>();
     var logger = services.GetRequiredService<ILogger<GameRoom>>();
-    return new GameRooms(engine, clock, id => hub.Clients.Group(id.ToString("N")).StateChanged(), logger);
+    return new GameRooms(engine, clock, id =>
+    {
+        var group = id.ToString("N");
+        return Task.WhenAll(hub.Clients.Group(group).StateChanged(), displays.Clients.Group(group).StateChanged());
+    }, logger);
 });
 builder.Services.AddHostedService<GameClock>();
 
@@ -96,6 +101,13 @@ app.MapGet("/vendor/signalr.js", () => Results.File(signalrPath, "text/javascrip
 app.MapRazorPages();
 app.MapPost("/rooms/{roomId:guid}/seat", BrowserSession.PrepareAsync);
 app.MapHub<GameHub>("/rooms/{roomId:guid}/game");
+app.MapHub<RoomDisplayHub>("/admin/games/{roomId:guid}/display/updates").Add(endpoint =>
+{
+    var handle = endpoint.RequestDelegate!;
+    endpoint.RequestDelegate = context => operatorAccess.Allows(context)
+        ? handle(context)
+        : Results.NotFound().ExecuteAsync(context);
+});
 await app.RunAsync();
 
 static async Task<QuestionPack> LoadPackAsync(string dataDirectory, string id, string name, string file, int minimum)

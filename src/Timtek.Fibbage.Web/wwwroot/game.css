@@ -73,6 +73,24 @@ button:disabled, button.secondary:disabled { background: #eceef2; color: #4c5363
 #lobby-timer { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 #cancel-start { grid-column: 1 / -1; justify-self: start; }
 
+.countdown-bar {
+    display: block;
+    width: 100%;
+    height: .88rem;
+    border: 1px solid var(--countdown-border, #aebbd4);
+    border-radius: 1rem;
+    overflow: hidden;
+    appearance: none;
+    background: var(--countdown-track, #e5ebf8);
+}
+.countdown-bar::-webkit-progress-bar { background: var(--countdown-track, #e5ebf8); }
+.countdown-bar::-webkit-progress-value { background: var(--countdown-fill, var(--blue)); border-radius: 1rem; }
+.countdown-bar::-moz-progress-bar { background: var(--countdown-fill, var(--blue)); border-radius: 1rem; }
+@media (prefers-reduced-motion: no-preference) {
+    .countdown-bar::-webkit-progress-value { transition: width 100ms linear; }
+}
+#round-progress { --countdown-fill: var(--phase-accent, #264988); margin: -.35rem 0 .85rem; }
+
 .round-header {
     display: flex;
     justify-content: space-between;

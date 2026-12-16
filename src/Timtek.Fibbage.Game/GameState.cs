@@ -49,6 +49,8 @@ public sealed record HostChangeEvent(DateTime AtUtc, Guid? PreviousHostId, Guid?
 public sealed record GameState
 {
     public GamePhase Phase { get; init; }
+    /// <summary>Gets the start time of the current phase countdown, including a scheduled lobby start.</summary>
+    public DateTime? PhaseStartedUtc { get; init; }
     public DateTime? DeadlineUtc { get; init; }
     public ScheduledStart? ScheduledStart { get; init; }
     public bool ScheduledStartMissed { get; init; }

@@ -61,6 +61,7 @@
             <div id="scheduled-start" hidden>
                 <p id="scheduled-start-details"></p>
                 <p id="lobby-timer" role="timer" aria-label="Time until scheduled start"></p>
+                <progress id="lobby-progress" class="countdown-bar" aria-label="Time until scheduled start" value="0" hidden></progress>
             </div>
             @if (Model.JoinUrl is { } joinUrl)
             {
@@ -111,6 +112,7 @@
                 </div>
                 <p id="timer" role="timer" aria-label="Time remaining"></p>
             </div>
+            <progress id="round-progress" class="countdown-bar" aria-label="Time remaining in this phase" value="0" hidden></progress>
             <p id="category" class="eyebrow"></p>
             <p id="prompt"></p>
             <form id="bluff-form" hidden>

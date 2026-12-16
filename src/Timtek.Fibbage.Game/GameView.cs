@@ -9,6 +9,9 @@ public sealed record GameView(GamePhase Phase, DateTime ServerUtc, DateTime? Dea
     ImmutableArray<ChoiceView> Choices, Guid? CorrectAnswerId, string? Explanation,
     bool Submitted, bool Voted)
 {
+    /// <summary>Gets when the current countdown started, if one is active.</summary>
+    public DateTime? CountdownStartedUtc { get; init; }
+
     /// <summary>Gets the start scheduled by the host, if any.</summary>
     public ScheduledStart? ScheduledStart { get; init; }
 

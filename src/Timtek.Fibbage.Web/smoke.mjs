@@ -330,6 +330,71 @@ test("the browser displays planned rounds and packs and counts down to the sched
     assert.match(byId("lobby-message").textContent, /didn.t start.*three connected players/i);
 });
 
+test("the player countdown bar drains from the server start time and resets for the next action", async () => {
+    const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
+    const elements = new Map();
+    const byId = id => {
+        if (!elements.has(id)) {
+            elements.set(id, { dataset: {}, hidden: true, addEventListener() {}, replaceChildren() {} });
+        }
+        return elements.get(id);
+    };
+    const connection = { on() {}, onreconnecting() {}, onreconnected() {}, onclose() {}, start: () => new Promise(() => {}) };
+    class HubConnectionBuilder {
+        withUrl() { return this; }
+        withAutomaticReconnect() { return this; }
+        build() { return connection; }
+    }
+    let elapsed = 0;
+    const { render, renderTimer } = runInNewContext(`${script}\n({ render, renderTimer })`, {
+        document: { getElementById: byId, addEventListener() {} },
+        signalR: { HubConnectionBuilder, HubConnectionState: { Disconnected: "Disconnected" } },
+        performance: { now: () => elapsed },
+        setInterval() {}
+    });
+    const view = { players: [], answers: [], choices: [], questionPacks: [], roundNumber: 1, totalRounds: 1 };
+    const writing = {
+        ...view, phase: "Writing", countdownStartedUtc: "2026-12-16T12:00:00Z",
+        serverUtc: "2026-12-16T12:00:00Z", deadlineUtc: "2026-12-16T12:00:30Z"
+    };
+    const gauge = byId("round-progress");
+    const lobbyGauge = byId("lobby-progress");
+    render(writing);
+    assert.equal(gauge.hidden, false);
+    assert.equal(gauge.max, 30000);
+    assert.equal(gauge.value, 30000);
+    elapsed += 10000;
+    renderTimer();
+    assert.equal(gauge.value, 20000);
+    render({ ...writing, submitted: true, serverUtc: "2026-12-16T12:00:10Z" });
+    assert.equal(gauge.value, 20000);
+    assert.equal(byId("timer").textContent, "20s");
+    render({
+        ...view, phase: "Voting", countdownStartedUtc: "2026-12-16T12:00:10Z",
+        serverUtc: "2026-12-16T12:00:15Z", deadlineUtc: "2026-12-16T12:00:30Z"
+    });
+    assert.equal(gauge.max, 20000);
+    assert.equal(gauge.value, 15000);
+    elapsed += 20000;
+    renderTimer();
+    assert.equal(gauge.value, 0);
+    render({ ...view, phase: "Finished" });
+    assert.equal(gauge.hidden, true);
+    const lobby = { ...view, phase: "Lobby", serverUtc: "2026-12-16T11:59:00Z" };
+    render({
+        ...lobby, countdownStartedUtc: "2026-12-16T11:58:00Z",
+        scheduledStart: { startsAtUtc: "2026-12-16T12:00:00Z" }
+    });
+    assert.equal(lobbyGauge.hidden, false);
+    assert.equal(lobbyGauge.max, 120000);
+    assert.equal(lobbyGauge.value, 60000);
+    elapsed += 30000;
+    renderTimer();
+    assert.equal(lobbyGauge.value, 30000);
+    render(lobby);
+    assert.equal(lobbyGauge.hidden, true);
+});
+
 test("the browser shows round input progress and reveals shared bluff authors with signed points", async () => {
     const script = await readFile(new URL("./wwwroot/game.js", import.meta.url), "utf8");
     const elements = new Map();
@@ -1030,6 +1095,109 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     assert.match(reveal, /Correct answer/);
     assert.match(reveal, /1500/);
     assert.doesNotMatch(reveal, /class="player-complete"/);
+});
+
+test("the room display refreshes without exposing bluffs or unrevealed votes", { timeout: 30_000 }, async t => {
+    const clients = [];
+    t.after(async () => { await Promise.all(clients.map(client => client.stop())); });
+    const key = "a".repeat(64);
+    const url = await startApp(t, { OperatorDashboard__ProxyKey: key });
+    const room = await createRoom(url);
+    const observer = room.replace("/rooms/", "/admin/games/");
+    const display = `${observer}/display`;
+    const snapshot = `${display}?handler=Snapshot`;
+    const updates = `${display}/updates`;
+    const headers = { "X-Fibbage-Operator-Key": key };
+    for (const path of [display, snapshot]) {
+        assert.equal((await fetch(url + path)).status, 404);
+    }
+    assert.equal((await fetch(`${url}${updates}/negotiate?negotiateVersion=1`, { method: "POST" })).status, 404);
+    assert.equal((await fetch(url + updates)).status, 404);
+
+    async function read(path) {
+        const response = await fetch(url + path, { headers });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("set-cookie"), null);
+        assert.match(response.headers.get("cache-control"), /no-store/);
+        const html = await response.text();
+        assert.doesNotMatch(html, /Private bluff (?:alfa|bravo|charlie)/);
+        return html;
+    }
+
+    const observerPage = await read(observer);
+    assert.ok(observerPage.includes(display));
+    const lobby = await read(display);
+    assert.ok(lobby.includes(`data-updates-url="${updates}"`));
+    assert.match(lobby, /No players have joined/);
+
+    async function join(name) {
+        const browser = await openRoom(url, room);
+        clients.push(browser.client);
+        assert.equal(await browser.client.invoke("Join", name), null);
+        return browser;
+    }
+
+    const host = await join("Host");
+    const guest = await join("Guest");
+    const third = await join("Third");
+    await markReady(host, guest, third);
+    assert.equal(await host.client.invoke("SetRounds", 1), null);
+
+    const live = new HubConnectionBuilder().withUrl(url + updates, { headers }).build();
+    clients.push(live);
+    await live.start();
+    await assert.rejects(live.invoke("GetState"), /Method does not exist/);
+
+    function nextUpdate() {
+        return new Promise(resolve => {
+            const receive = (...args) => {
+                live.off("StateChanged", receive);
+                resolve(args);
+            };
+            live.on("StateChanged", receive);
+        });
+    }
+
+    const notified = nextUpdate();
+    assert.equal(await host.client.invoke("Start"), null);
+    assert.deepEqual(await notified, []);
+
+    const writing = await waitForPhase(host, "Writing");
+    assert.doesNotMatch(await read(snapshot), /class="display-input-badge"/);
+    const bluffUpdate = nextUpdate();
+    assert.equal(await host.client.invoke("SubmitBluff", 1, "Private bluff alfa"), null);
+    assert.deepEqual(await bluffUpdate, []);
+    const writingSnapshot = await read(snapshot);
+    assert.ok(writingSnapshot.includes(writing.category));
+    assert.match(writingSnapshot, /<progress[^>]*max="30000"/);
+    assert.doesNotMatch(writingSnapshot, /Correct answer|Vote outcome/);
+    assert.match(writingSnapshot, /Host\s*<span class="display-input-badge">Entered Bluff<\/span>/);
+    assert.equal([...writingSnapshot.matchAll(/class="display-input-badge"/g)].length, 1);
+    assert.equal(await guest.client.invoke("SubmitBluff", 1, "Private bluff bravo"), null);
+    assert.equal(await third.client.invoke("SubmitBluff", 1, "Private bluff charlie"), null);
+    const voting = await waitForPhase(host, "Voting");
+    const data = await readFile(new URL("./Data/questions.json", import.meta.url), "utf8");
+    const question = JSON.parse(data).find(entry => entry.prompt === voting.prompt);
+    const truth = voting.answers.find(answer => answer.text === question.correctAnswer);
+    const otherAnswer = voting.answers.find(answer => answer.text === "Private bluff alfa");
+    assert.doesNotMatch(await read(snapshot), /class="display-input-badge"/);
+    const voteUpdate = nextUpdate();
+    assert.equal(await host.client.invoke("CastVote", 1, truth.id), null);
+    assert.deepEqual(await voteUpdate, []);
+    const votingSnapshot = await read(snapshot);
+    assert.match(votingSnapshot, /<progress[^>]*max="20000"/);
+    assert.doesNotMatch(votingSnapshot, /Correct answer|Vote outcome/);
+    assert.match(votingSnapshot, /Host\s*<span class="display-input-badge">Voted<\/span>/);
+    assert.equal([...votingSnapshot.matchAll(/class="display-input-badge"/g)].length, 1);
+    assert.ok(!votingSnapshot.includes(truth.id));
+
+    assert.equal(await guest.client.invoke("CastVote", 1, otherAnswer.id), null);
+    assert.equal(await third.client.invoke("CastVote", 1, truth.id), null);
+    const reveal = await read(snapshot);
+    assert.match(reveal, /Correct answer/);
+    assert.doesNotMatch(reveal, /class="display-input-badge"/);
+    assert.match(reveal, /Host[\s\S]*?Correct[\s\S]*?Third[\s\S]*?Correct[\s\S]*?Guest[\s\S]*?Incorrect/);
+    assert.ok(!reveal.includes(otherAnswer.id));
 });
 
 test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {

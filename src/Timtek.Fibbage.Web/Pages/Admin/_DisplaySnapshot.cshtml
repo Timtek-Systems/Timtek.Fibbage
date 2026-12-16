@@ -1,0 +1,119 @@
+@using Timtek.Fibbage.Game
+@using Timtek.Fibbage.Web
+@using Timtek.Fibbage.Web.Pages.Admin
+@model DisplayModel
+@{
+    var view = Model.View;
+    var room = view.Room;
+    var deadline = room.DeadlineUtc ?? room.StartsAtUtc;
+    var hasResults = view.Truth is not null;
+    var completionLabel = room.Phase switch
+    {
+        GamePhase.Writing => "Entered Bluff",
+        GamePhase.Voting => "Voted",
+        _ => null
+    };
+}
+<div class="display-grid" data-snapshot-utc="@Model.SnapshotUtc.ToString("O")" data-display-phase="@room.Phase" data-display-round="@room.RoundNumber">
+    <section class="display-round" aria-labelledby="display-phase">
+        <div class="display-round-top">
+            <p class="eyebrow display-phase-tag" id="display-phase">@GamesModel.Stage(room)</p>
+            @if (room.RoundNumber > 0)
+            {
+                <p class="eyebrow">Round @room.RoundNumber / @room.TotalRounds</p>
+            }
+        </div>
+        <div class="display-question">
+            @if (view.Prompt is { } prompt)
+            {
+                <p class="eyebrow">@view.Category</p>
+                <h2>@prompt</h2>
+            }
+            else
+            {
+                <h2>Waiting for the game to begin</h2>
+            }
+        </div>
+        @if (deadline is { } end)
+        {
+            var duration = view.PhaseStartedUtc is { } start ? (int)(end - start).TotalMilliseconds : 0;
+            var remaining = (end - Model.SnapshotUtc).TotalMilliseconds;
+            var seconds = Math.Max(0, Math.Ceiling(remaining / 1000));
+            <div class="display-timer" data-display-timer>
+                <div class="display-timer-readout">
+                    <span id="display-timer-label" class="eyebrow">@(room.StartsAtUtc.HasValue ? "Starts in" : "Time remaining")</span>
+                    <time datetime="@end.ToString("O")" data-countdown role="timer" aria-labelledby="display-timer-label">@(seconds)s</time>
+                </div>
+                @if (duration > 0)
+                {
+                    var value = (int)Math.Clamp(remaining, 0, duration);
+                    <progress class="countdown-bar" aria-labelledby="display-timer-label" max="@duration" value="@value"></progress>
+                }
+            </div>
+        }
+        @if (view.Truth is { } truth)
+        {
+            <div class="display-truth">
+                <p class="eyebrow">Correct answer</p>
+                <p class="display-answer">@truth</p>
+                @if (!string.IsNullOrWhiteSpace(view.Explanation))
+                {
+                    <p>@view.Explanation</p>
+                }
+            </div>
+        }
+        <p class="display-room-meta">Host: @(room.Host ?? "None") <span aria-hidden="true">&middot;</span> @room.OnlinePlayers / @room.TotalPlayers players online</p>
+    </section>
+    <section class="display-leaderboard" aria-labelledby="display-leaderboard-title">
+        <p class="eyebrow">Room @room.Id.ToString("N")[..8]</p>
+        <h2 id="display-leaderboard-title">@(room.Phase == GamePhase.Finished ? "Final standings" : "Leaderboard")</h2>
+        @if (view.Players.IsEmpty)
+        {
+            <p>No players have joined.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Rank</th>
+                        <th scope="col">Player</th>
+                        <th scope="col" class="display-number">Score</th>
+                        @if (hasResults)
+                        {
+                            <th scope="col" class="display-number">Round</th>
+                            <th scope="col">Vote outcome</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody data-display-standings>
+                    @foreach (var player in view.Players)
+                    {
+                        <tr>
+                            <td><span class="display-rank" data-rank="@player.Rank">@player.Rank</span></td>
+                            <th scope="row">
+                                @player.Name
+                                @if (completionLabel is not null && view.CompletedPlayers.Contains(player.Name))
+                                {
+                                    <span class="display-input-badge">@completionLabel</span>
+                                }
+                            </th>
+                            <td class="display-number">@player.Score.ToString("N0")</td>
+                            @if (hasResults)
+                            {
+                                var outcome = player.Vote switch
+                                {
+                                    DisplayVote.Correct => "Correct",
+                                    DisplayVote.Incorrect => "Incorrect",
+                                    _ => "No vote"
+                                };
+                                <td class="display-number">@player.RoundPoints?.ToString("+#,##0;-#,##0;0")</td>
+                                <td><span class="display-vote" data-vote="@player.Vote">@outcome</span></td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>

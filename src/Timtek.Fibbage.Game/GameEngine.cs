@@ -111,6 +111,7 @@ public sealed class GameEngine
             player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, seats, answers,
             choices, truth, revealed ? round!.Question.Explanation : null, submitted, voted)
         {
+            CountdownStartedUtc = state.PhaseStartedUtc,
             ScheduledStart = state.ScheduledStart,
             ScheduledStartMissed = state.ScheduledStartMissed,
             QuestionPacks = inLobby ? [.. packs.Select(pack => new QuestionPackView(
@@ -440,7 +441,7 @@ public sealed class GameEngine
         }
 
         var schedule = new ScheduledStart(startsAtUtc);
-        var updated = state with { ScheduledStart = schedule, ScheduledStartMissed = false };
+        var updated = state with { ScheduledStart = schedule, PhaseStartedUtc = now, ScheduledStartMissed = false };
         return new GameResult(updated);
     }
 
@@ -451,7 +452,7 @@ public sealed class GameEngine
             return new GameResult(state, "Only the lobby host can cancel the scheduled start.");
         }
 
-        return new GameResult(state.ScheduledStart is null ? state : state with { ScheduledStart = null });
+        return new GameResult(state.ScheduledStart is null ? state : state with { ScheduledStart = null, PhaseStartedUtc = null });
     }
 
     private ImmutableHashSet<string> GetEnabledPackIds(GameState state) => state.EnabledPackIds ?? defaultPackIds;
@@ -601,12 +602,12 @@ public sealed class GameEngine
 
         return state.Phase switch
         {
-            GamePhase.Question => state with { Phase = GamePhase.Writing, DeadlineUtc = now.AddSeconds(30) },
+            GamePhase.Question => state with { Phase = GamePhase.Writing, PhaseStartedUtc = now, DeadlineUtc = now.AddSeconds(30) },
             GamePhase.Writing => OpenVoting(state, now),
             GamePhase.Voting => Reveal(state, now),
             GamePhase.Reveal when state.RoundNumber == state.Questions.Length =>
-                state with { Phase = GamePhase.Finished, DeadlineUtc = null },
-            GamePhase.Reveal => state with { Phase = GamePhase.Intermission, DeadlineUtc = now.AddSeconds(5) },
+                state with { Phase = GamePhase.Finished, PhaseStartedUtc = null, DeadlineUtc = null },
+            GamePhase.Reveal => state with { Phase = GamePhase.Intermission, PhaseStartedUtc = now, DeadlineUtc = now.AddSeconds(5) },
             GamePhase.Intermission => BeginRound(state, now, state.Questions.Length),
             _ => state
         };
@@ -633,7 +634,7 @@ public sealed class GameEngine
 
         return PlayersNeededToStart(state) == 0
             ? StartRounds(state, now)
-            : state with { ScheduledStart = null, ScheduledStartMissed = true };
+            : state with { ScheduledStart = null, PhaseStartedUtc = null, ScheduledStartMissed = true };
     }
 
     private GameState BeginRound(GameState state, DateTime now, int totalRounds)
@@ -645,6 +646,7 @@ public sealed class GameEngine
         return state with
         {
             Phase = GamePhase.Question,
+            PhaseStartedUtc = now,
             DeadlineUtc = now.AddSeconds(5),
             RoundNumber = state.RoundNumber + 1,
             Questions = questions,
@@ -666,6 +668,7 @@ public sealed class GameEngine
         return state with
         {
             Phase = GamePhase.Voting,
+            PhaseStartedUtc = now,
             DeadlineUtc = now.Add(VotingWindow),
             Round = round with { Answers = [.. answers] }
         };
@@ -715,6 +718,7 @@ public sealed class GameEngine
         return state with
         {
             Phase = GamePhase.Reveal,
+            PhaseStartedUtc = now,
             DeadlineUtc = now.AddSeconds(10),
             Players = players.ToImmutable(),
             Round = round with { Points = points.ToImmutable() }

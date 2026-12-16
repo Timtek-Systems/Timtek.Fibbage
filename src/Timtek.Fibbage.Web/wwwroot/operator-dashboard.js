@@ -1,5 +1,6 @@
 const content = document.getElementById("operator-content");
 const refreshStatus = document.getElementById("operator-status");
+const updatesUrl = content.dataset.updatesUrl;
 const snapshotUrl = new URL(window.location.href);
 snapshotUrl.search = "";
 snapshotUrl.hash = "";
@@ -8,26 +9,60 @@ const localTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", time
 let snapshotUtc;
 let receivedAt;
 let countdowns = [];
+let lastDisplaySignature;
+let refreshInProgress = false;
+let refreshRequested = false;
 
 function updateCountdowns() {
     const now = snapshotUtc + performance.now() - receivedAt;
-    for (const { element, deadline } of countdowns) {
-        const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
-        element.textContent = `${seconds}s`;
+    for (const { element, deadline, progress } of countdowns) {
+        const remaining = Math.max(0, deadline - now);
+        const seconds = Math.ceil(remaining / 1000);
+        const text = updatesUrl && seconds >= 60
+            ? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`
+            : `${seconds}s`;
+        if (element.textContent !== text) element.textContent = text;
+        if (progress) progress.value = Math.min(progress.max, remaining);
     }
 }
 
-function showSnapshot(snapshot) {
-    snapshotUtc = Date.parse(snapshot.dataset.snapshotUtc);
+function showSnapshot(snapshot, timestamp = Date.parse(snapshot.dataset.snapshotUtc)) {
+    snapshotUtc = timestamp;
     receivedAt = performance.now();
     for (const element of snapshot.querySelectorAll("[data-local-time]")) {
         element.textContent = localTime.format(new Date(element.dateTime));
     }
     countdowns = Array.from(snapshot.querySelectorAll("[data-countdown]"), element => ({
-        element, deadline: Date.parse(element.dateTime)
+        element,
+        deadline: Date.parse(element.dateTime),
+        progress: element.closest("[data-display-timer]")?.querySelector("progress")
     }));
     updateCountdowns();
     refreshStatus.textContent = `Last updated: ${localTime.format(snapshotUtc)}`;
+}
+
+function displaySignature(snapshot) {
+    const copy = snapshot.cloneNode(true);
+    for (const timer of copy.querySelectorAll("[data-countdown]")) timer.textContent = "";
+    for (const progress of copy.querySelectorAll("progress")) progress.removeAttribute("value");
+    return copy.innerHTML;
+}
+
+function renderDisplay(snapshot) {
+    const signature = displaySignature(snapshot);
+    if (signature !== lastDisplaySignature) {
+        const previous = content.firstElementChild;
+        const phaseChanged = ["displayPhase", "displayRound"].some(key => previous?.dataset[key] !== snapshot.dataset[key]);
+        const standings = snapshot.querySelector("[data-display-standings]");
+        const acceptingInput = ["Writing", "Voting"].includes(snapshot.dataset.displayPhase);
+        const standingsChanged = (phaseChanged || !acceptingInput)
+            && standings?.innerHTML !== previous?.querySelector("[data-display-standings]")?.innerHTML;
+        snapshot.toggleAttribute("data-animate-phase", phaseChanged);
+        snapshot.toggleAttribute("data-animate-standings", standingsChanged);
+        content.replaceChildren(snapshot);
+        lastDisplaySignature = signature;
+    }
+    showSnapshot(content.firstElementChild, Date.parse(snapshot.dataset.snapshotUtc));
 }
 
 async function refresh() {
@@ -39,6 +74,7 @@ async function refresh() {
             content.replaceChildren();
             countdowns = [];
             snapshotUtc = undefined;
+            lastDisplaySignature = undefined;
             refreshStatus.textContent = "Room or operator access no longer available.";
             return;
         }
@@ -53,6 +89,10 @@ async function refresh() {
             throw new Error("Missing snapshot timestamp");
         }
 
+        if (updatesUrl) {
+            renderDisplay(snapshot);
+            return;
+        }
         const active = document.activeElement;
         const link = content.contains(active) && active instanceof HTMLAnchorElement ? active.href : null;
         const oldTable = content.querySelector(".operator-table");
@@ -72,11 +112,45 @@ async function refresh() {
         const lastUpdated = snapshotUtc === undefined ? "" : ` Last updated: ${localTime.format(snapshotUtc)}.`;
         refreshStatus.textContent = `Could not refresh. Retrying.${lastUpdated}`;
         console.warn("Could not refresh the operator dashboard.", error);
-    } finally {
-        window.setTimeout(refresh, 5000);
     }
 }
 
-showSnapshot(content.firstElementChild);
-window.setInterval(updateCountdowns, 250);
-window.setTimeout(refresh, 5000);
+async function requestRefresh() {
+    refreshRequested = true;
+    if (refreshInProgress) return;
+    refreshInProgress = true;
+    try {
+        while (refreshRequested) {
+            refreshRequested = false;
+            await refresh();
+        }
+    } finally {
+        refreshInProgress = false;
+    }
+}
+
+function subscribeToUpdates() {
+    const connection = new signalR.HubConnectionBuilder().withUrl(updatesUrl).withAutomaticReconnect().build();
+    connection.on("StateChanged", requestRefresh);
+    connection.onreconnected(requestRefresh);
+
+    async function connect() {
+        if (connection.state !== signalR.HubConnectionState.Disconnected) return;
+        try {
+            await connection.start();
+            await requestRefresh();
+        } catch (error) {
+            console.warn("Live display updates are unavailable; using periodic refresh.", error);
+        }
+    }
+
+    window.setInterval(connect, 5000);
+    void connect();
+}
+
+const initialSnapshot = content.firstElementChild;
+if (updatesUrl) lastDisplaySignature = displaySignature(initialSnapshot);
+showSnapshot(initialSnapshot);
+window.setInterval(updateCountdowns, updatesUrl ? 100 : 250);
+window.setInterval(requestRefresh, 5000);
+if (updatesUrl && window.signalR) subscribeToUpdates();

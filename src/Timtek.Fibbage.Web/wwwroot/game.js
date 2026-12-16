@@ -21,7 +21,7 @@ let actionPending = false;
 let savingRounds = false;
 let requestedRounds;
 const packInputs = new Map();
-let timerEndsAt = null;
+let countdown = null;
 let answerSignature;
 let roundNumber;
 let connecting = false;
@@ -48,19 +48,38 @@ function connectionStatus(message) {
 }
 
 function renderTimer() {
-    const seconds = timerEndsAt === null ? null : Math.max(0, Math.ceil((timerEndsAt - performance.now()) / 1000));
+    const remaining = countdown === null ? null : Math.max(0, countdown.endsAt - performance.now());
+    const seconds = remaining === null ? null : Math.ceil(remaining / 1000);
     const inLobby = state?.phase === "Lobby";
+    if (countdown?.progress) {
+        countdown.progress.value = Math.min(countdown.progress.max, remaining);
+    }
     const ready = byId("ready");
     const pending = inLobby && ready.dataset.pending === "true";
     const urgent = pending && seconds !== null && seconds > 0 && seconds <= 60;
-    ready.dataset.urgent = String(urgent);
+    if (ready.dataset.urgent !== String(urgent)) ready.dataset.urgent = String(urgent);
+    const readout = byId(inLobby ? "lobby-timer" : "timer");
+    const label = seconds === null ? "" : formatCountdown(seconds);
+    if (readout.textContent !== label) readout.textContent = label;
     if (inLobby) {
-        text("lobby-timer", seconds === null ? "" : formatCountdown(seconds));
-        const label = urgent ? "Mark ready — game starts soon" : pending ? "Mark ready" : "Mark not ready";
-        if (ready.textContent !== label) ready.textContent = label;
-    } else {
-        text("timer", seconds === null ? "" : `${seconds}s`);
+        const readyLabel = urgent ? "Mark ready — game starts soon" : pending ? "Mark ready" : "Mark not ready";
+        if (ready.textContent !== readyLabel) ready.textContent = readyLabel;
     }
+}
+
+function updateCountdown(view) {
+    const inLobby = view.phase === "Lobby";
+    const deadline = Date.parse(inLobby ? view.scheduledStart?.startsAtUtc : view.deadlineUtc);
+    const serverTime = Date.parse(view.serverUtc);
+    const duration = deadline - Date.parse(view.countdownStartedUtc);
+    const timed = Number.isFinite(deadline - serverTime);
+    const showProgress = timed && duration > 0;
+    show("lobby-progress", inLobby && showProgress);
+    show("round-progress", !inLobby && showProgress);
+    const progress = showProgress ? byId(inLobby ? "lobby-progress" : "round-progress") : null;
+    if (progress) progress.max = duration;
+    countdown = timed ? { endsAt: performance.now() + deadline - serverTime, progress } : null;
+    renderTimer();
 }
 
 function formatCountdown(seconds) {
@@ -277,11 +296,7 @@ function render(view) {
     }
     text("category", view.category ?? "");
     text("prompt", view.prompt ?? "");
-    const deadline = inLobby ? view.scheduledStart?.startsAtUtc : view.deadlineUtc;
-    timerEndsAt = deadline
-        ? performance.now() + Date.parse(deadline) - Date.parse(view.serverUtc)
-        : null;
-    renderTimer();
+    updateCountdown(view);
 
     const writing = view.phase === "Writing";
     show("bluff-form", writing && !view.submitted);
@@ -562,7 +577,7 @@ byId("ready").addEventListener("click", () => {
 byId("reset").addEventListener("click", () => submit("Reset"));
 byId("transfer-host").addEventListener("click", () => submit("TransferHost", byId("host-target").value));
 byId("relinquish-host").addEventListener("click", () => submit("RelinquishHost"));
-setInterval(renderTimer, 200);
+setInterval(renderTimer, 100);
 
 connection.on("StateChanged", refresh);
 connection.onreconnecting(() => connectionStatus("Connection lost. Reconnecting…"));

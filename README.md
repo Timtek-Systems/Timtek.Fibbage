@@ -103,7 +103,7 @@ the site.
 From the repository root, run:
 
 ```powershell
-dotnet watch --project .\src\Timtek.Fibbage.Web --launch-profile LocalOperator
+.\Watch-Fibbage.ps1
 ```
 
 Open [Server metrics](http://127.0.0.1:5081/admin/metrics) or the
@@ -284,6 +284,14 @@ and timers. Open a room to observe its current question, submitted bluffs, and
 scores without taking a player seat. The observer can see bluffs before players
 can, so do not share the observer screen with players.
 
+From the room observer, choose **Open presentation view** for a dashboard you can
+show to players. It follows the room live with standings, the current question
+and a draining countdown bar. Player badges show when each person has entered a
+bluff or voted, without showing the answer or vote. After voting closes it shows the true answer and
+whether each player voted correctly, voted incorrectly, or did not vote. It
+never displays bluff text. The presentation uses the same operator access as the
+observer and falls back to periodic refresh if live updates are unavailable.
+
 `/admin/metrics` is a separate live dashboard with compact cards pairing current
 readings with rolling charts for rooms, players, connections, process CPU, and
 working set. The dashboard also shows configured room and connection limits, rooms
@@ -312,11 +320,12 @@ The dashboard is off by default. To enable it with Nginx Proxy Manager (NPM)
 
    Set the header **only** on the protected location. Avoid caching admin
    responses. NPM manages the credentials without any Docker volume edits.
-4. Check that `/admin/games`, `/admin/metrics`, a room's observer URL, and their
-   `?handler=Snapshot` URLs return `401` through NPM without credentials; also
-   check `/Admin/games`. Confirm the operator login works while a regular room
-   invite still opens without credentials. A direct request without the proxy
-   key returns `404`. Keep the Fibbage backend port off the public network.
+4. Check that `/admin/games`, `/admin/metrics`, a room's observer and presentation
+   URLs, and their `?handler=Snapshot` URLs return `401` through NPM without
+   credentials; also check `/Admin/games`. Confirm the operator login works,
+   the presentation updates as rounds advance, and regular room invites still
+   open without credentials. A direct request without the proxy key returns
+   `404`. Keep the Fibbage backend port off the public network.
 
 ## Development cost log
 
@@ -382,3 +391,7 @@ depending on the exchange rate.
 | 2026-12-15 | Added Electronics, Ocean Signal, and Graphic Design question packs with 200 questions each. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-16 | Fixed smoke checks for the browser mock, host reconnect grace period, and new question packs. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-16 | Matched the room observer's bluff and vote checkmarks to the player screens. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-16 | Added a spoiler-free live room presentation with animated standings, a countdown gauge, and post-vote results. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-16 | Added live completion badges for bluff submissions and votes to the presentation leaderboard. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-16 | Added a PowerShell launcher for the local operator preview with hot reload. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-16 | Added draining countdown bars to timed player screens and scheduled starts ([#15](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/15)). | Pending | 131.99 | Pending | $1.32 |

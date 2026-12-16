@@ -91,7 +91,15 @@ internal sealed class GameRoom(Guid id, DateTime createdAt, GameEngine engine, T
         {
             return expired ? null : OperatorGameView.Observe(Id, state);
         }
-    }
+        }
+
+        internal RoomDisplayView? GetDisplayView()
+        {
+            lock (gate)
+            {
+                return expired ? null : RoomDisplayView.Create(Id, state);
+            }
+        }
 
     internal async Task<string?> ApplyAsync(GameAction action)
     {

@@ -10,6 +10,7 @@ internal sealed class ScheduledStartContext
     public GameAction Action { get; set; }
     public Guid Session { get; init; }
     public ScheduledStart ExpectedSchedule { get; init; }
+    public DateTime ExpectedCountdownStart { get; init; }
     public int ExpectedRounds { get; set; }
     public DateTime? ExpectedPreviewDeadline { get; init; }
     public GameResult Result { get; set; }
@@ -32,6 +33,7 @@ internal sealed class ScheduledStartContextBuilder
         State = new GameState { Players = [Host, Guest, Third], HostId = Host.Id },
         Session = Guest.Session,
         ExpectedSchedule = new ScheduledStart(Now.AddMinutes(5)),
+        ExpectedCountdownStart = Now,
         ExpectedPreviewDeadline = Now.AddSeconds(5)
     };
 
@@ -300,6 +302,16 @@ internal class when_a_guest_attempts_to_cancel_the_scheduled_start : with_schedu
     Establish context = () => Context = ContextBuilder.WithFutureSchedule().WithGuestCancelling().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It rejects_the_cancellation = () => Context.Result.Error.ShouldNotBeNull();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "ScheduledStart")]
+internal class when_the_host_sets_a_scheduled_start_and_the_lobby_countdown_begins : with_scheduled_start_context
+{
+    Establish context = () => Context = ContextBuilder.WithHostScheduling().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_record_when_the_countdown_started = () =>
+        Context.Result.State.PhaseStartedUtc.ShouldEqual(Context.ExpectedCountdownStart);
 }
 
 [Subject(typeof(GameEngine))]

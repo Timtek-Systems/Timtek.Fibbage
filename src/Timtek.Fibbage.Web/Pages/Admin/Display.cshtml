@@ -1,0 +1,23 @@
+@page "/admin/games/{roomId:guid}/display"
+@model Timtek.Fibbage.Web.Pages.Admin.DisplayModel
+@section Scripts {
+    <link rel="stylesheet" href="/room-display.css">
+    <script defer src="/vendor/signalr.js"></script>
+    <script defer src="/operator-dashboard.js"></script>
+}
+<main class="room-display">
+    <header class="display-header">
+        <img src="/timtek-logo.png" width="56" height="56" alt="">
+        <div>
+            <p class="eyebrow">Timtek Fibbage</p>
+            <h1>Game presentation</h1>
+        </div>
+        <div class="display-tools">
+            <a href="/admin/games">Back to all games</a>
+            <p id="operator-status">Live updates when JavaScript is enabled.</p>
+        </div>
+    </header>
+    <div id="operator-content" data-updates-url="/admin/games/@(Model.View.Room.Id.ToString("N"))/display/updates">
+        @await Html.PartialAsync("_DisplaySnapshot", Model)
+    </div>
+</main>

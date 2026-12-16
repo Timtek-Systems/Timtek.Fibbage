@@ -442,6 +442,12 @@ internal sealed class GameContextBuilder
         return this;
     }
 
+    internal GameContextBuilder WithCountdownAlreadyRunning()
+    {
+        context.State = context.State with { PhaseStartedUtc = GameContext.Now.AddSeconds(-4) };
+        return this;
+    }
+
     internal GameContext Build() => context;
 
     private void SetRound(GamePhase phase, DateTime deadline) => context.State = context.State with
@@ -697,6 +703,16 @@ internal class when_a_guest_attempts_to_start_the_game : with_game_context
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It rejects_the_start = () => Context.Result.Error.ShouldNotBeNull();
     It keeps_the_lobby_open = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Lobby);
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine", "RoundTiming")]
+internal class when_a_player_views_a_timed_round_after_its_countdown_has_started : with_game_context
+{
+    Establish context = () => Context = ContextBuilder.ViewDuringGame(GamePhase.Writing).WithCountdownAlreadyRunning().Build();
+    Because of = () => Context.View = Context.Engine.View(Context.State, Context.Session);
+    It should_expose_the_original_countdown_start_time = () =>
+        Context.View.CountdownStartedUtc.ShouldEqual(Context.State.PhaseStartedUtc);
 }
 
 [Tags("GameEngine")]
