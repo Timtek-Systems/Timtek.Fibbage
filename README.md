@@ -380,3 +380,4 @@ depending on the exchange rate.
 | 2026-12-10 | Merged the NCrunch artifact cleanup into lobby readiness. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-11 | Ranked final score ties by correct votes before voting time, kept shared ranks for exact ties, and explained the rules in How to play. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-15 | Added Electronics, Ocean Signal, and Graphic Design question packs with 200 questions each. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-16 | Fixed smoke checks for the browser mock, host reconnect grace period, and new question packs. | Pending | 131.99 | Pending | $1.32 |
