@@ -162,6 +162,14 @@ public sealed class GameEngine
             ? $"Fewer correct votes than {higherLabel} ({player.Correct} vs. {higherPlayer.Correct})"
             : FormattableString.Invariant($"Slower total voting time than {higherLabel} ({player.VoteTimeMilliseconds / 1000m:F3} s vs. {higherPlayer.VoteTimeMilliseconds / 1000m:F3} s)");
 
+    /// <summary>Indicates whether the player has submitted the input for the current phase.</summary>
+    public static bool HasCompletedInput(GameState state, Guid playerId) => state.Phase switch
+    {
+        GamePhase.Writing => state.Round!.Submissions.Any(submission => submission.AuthorId == playerId),
+        GamePhase.Voting => state.Round!.Votes.Any(vote => vote.PlayerId == playerId),
+        _ => false
+    };
+
     private static ImmutableArray<PlayerView> CurrentStandings(GameState state, ImmutableDictionary<Guid, int> points)
     {
         IEnumerable<Player> players = state.Phase == GamePhase.Lobby
@@ -170,16 +178,10 @@ public sealed class GameEngine
         return [.. players.Select(player =>
         {
             var roundPoints = points.GetValueOrDefault(player.Id);
-            var complete = state.Phase switch
-            {
-                GamePhase.Writing => state.Round!.Submissions.Any(submission => submission.AuthorId == player.Id),
-                GamePhase.Voting => state.Round!.Votes.Any(vote => vote.PlayerId == player.Id),
-                _ => false
-            };
             return new PlayerView(player.Id, player.Name, player.Online,
                 player.Ready, player.Score, player.Correct, player.Fooled, roundPoints, null, 0)
             {
-                InputComplete = complete
+                InputComplete = HasCompletedInput(state, player.Id)
             };
         })];
     }

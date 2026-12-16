@@ -60,6 +60,11 @@
                 {
                     <li value="@score.FinalRank">
                         <strong>@score.Name</strong> &mdash; @score.Total pts
+                        @if (score.InputComplete)
+                        {
+                            var status = room.Phase == GamePhase.Writing ? "Bluff submitted" : "Vote recorded";
+                            <span class="player-complete" role="img" title="@status" aria-label="@status">✓</span>
+                        }
                         @if (score.ScoreTieBreak is { } tieBreak)
                         {
                             <small>@tieBreak</small>

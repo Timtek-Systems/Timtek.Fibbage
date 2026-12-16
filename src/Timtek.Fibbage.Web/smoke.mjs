@@ -973,6 +973,7 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     const observerPage = await read(observer);
     assert.match(observerPage, /Observer/);
     assert.match(observerPage, /href="\/admin\/games">Back to all games/);
+    assert.doesNotMatch(observerPage, /class="player-complete"/);
 
     const bluff = "An office chair <script>";
     assert.equal(await host.client.invoke("SubmitBluff", 1, bluff), null);
@@ -980,6 +981,10 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     assert.ok(observing.includes(writing.category));
     assert.match(observing, /An office chair &lt;script&gt;/);
     assert.doesNotMatch(observing, /An office chair <script>|<form/);
+    const bluffCheck = /<strong>Host &lt;b&gt;<\/strong>[^<]*<span class="player-complete"[^>]*aria-label="Bluff submitted"[^>]*>(?:✓|&#x2713;)<\/span>/;
+    assert.match(observing, bluffCheck);
+    assert.match(await read(observer), bluffCheck);
+    assert.equal([...observing.matchAll(/class="player-complete"/g)].length, 1);
     const playerView = await guest.client.invoke("GetState");
     assert.deepEqual(playerView.answers, []);
     assert.equal(playerView.players.length, 3);
@@ -1006,8 +1011,12 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     const guestVoting = await guest.client.invoke("GetState");
     assert.equal(guestVoting.answers.find(answer => answer.id === sharedBluff.id).canVote, false);
     assert.ok(await guest.client.invoke("CastVote", 1, sharedBluff.id));
+    assert.doesNotMatch(await read(observer + snapshot), /class="player-complete"/);
 
     assert.equal(await host.client.invoke("CastVote", 1, truth.id), null);
+    const voting = await read(observer + snapshot);
+    assert.match(voting, /<strong>Host &lt;b&gt;<\/strong>[^<]*<span class="player-complete"[^>]*aria-label="Vote recorded"[^>]*>(?:✓|&#x2713;)<\/span>/);
+    assert.equal([...voting.matchAll(/class="player-complete"/g)].length, 1);
     assert.equal(await guest.client.invoke("CastVote", 1, truth.id), null);
     assert.equal(await third.client.invoke("CastVote", 1, sharedBluff.id), null);
     const revealed = await host.client.invoke("GetState");
@@ -1020,6 +1029,7 @@ test("operators can monitor a round with duplicate bluffs and a correct variant 
     const reveal = await read(observer + snapshot);
     assert.match(reveal, /Correct answer/);
     assert.match(reveal, /1500/);
+    assert.doesNotMatch(reveal, /class="player-complete"/);
 });
 
 test("three browsers can play, reconnect, score, and start over", { timeout: 100_000 }, async t => {

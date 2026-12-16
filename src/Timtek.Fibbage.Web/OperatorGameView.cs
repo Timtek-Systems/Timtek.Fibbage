@@ -20,6 +20,7 @@ internal sealed record OperatorSubmission(string Author, string Text);
 
 internal sealed record OperatorScore(string Name, bool Online, int Total, int? RoundPoints)
 {
+    internal bool InputComplete { get; init; }
     internal int? FinalRank { get; init; }
     internal string? ScoreTieBreak { get; init; }
 }
@@ -52,7 +53,10 @@ internal sealed record OperatorGameView(OperatorRoomSummary Room, string? Catego
 
     private static ImmutableArray<OperatorScore> CurrentScores(GameState state, ImmutableDictionary<Guid, int>? points) =>
         [.. state.Players.OrderByDescending(player => player.Score)
-            .Select(player => new OperatorScore(player.Name, player.Online, player.Score, points?.GetValueOrDefault(player.Id)))];
+            .Select(player => new OperatorScore(player.Name, player.Online, player.Score, points?.GetValueOrDefault(player.Id))
+            {
+                InputComplete = GameEngine.HasCompletedInput(state, player.Id)
+            })];
 
     private static ImmutableArray<OperatorScore> FinalScores(GameState state)
     {
