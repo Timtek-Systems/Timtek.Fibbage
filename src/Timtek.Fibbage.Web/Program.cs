@@ -73,7 +73,8 @@ QuestionPack[] packs =
     await LoadPackAsync(dataDirectory, "astronomy", "Astronomy", "astronomy.json", 500),
     await LoadPackAsync(dataDirectory, "electronics", "Electronics", "electronics.json", 200),
     await LoadPackAsync(dataDirectory, "ocean-signal", "Ocean Signal", "ocean-signal.json", 200),
-    await LoadPackAsync(dataDirectory, "graphic-design", "Graphic Design", "graphic-design.json", 200)
+    await LoadPackAsync(dataDirectory, "graphic-design", "Graphic Design", "graphic-design.json", 200),
+    await LoadPackAsync(dataDirectory, "christmas", "Christmas Edition", "christmas.json", 200)
 ];
 var historyDirectory = Path.GetFullPath(builder.Configuration["QuestionHistory:Directory"] ?? "App_Data",
     builder.Environment.ContentRootPath);

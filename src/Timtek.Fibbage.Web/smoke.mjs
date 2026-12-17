@@ -1237,7 +1237,8 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.deepEqual(lobby.questionPacks.map(({ name, enabled }) => [name, enabled]), [
             ["General Trivia", true], ["Harry Potter", false], ["Dune", false], ["Star Wars", false], ["Star Trek", false],
             ["The Simpsons", false], ["Futurama", false], ["The Avengers", false], ["Astronomy", false],
-            ["Electronics", false], ["Ocean Signal", false], ["Graphic Design", false]
+            ["Electronics", false], ["Ocean Signal", false], ["Graphic Design", false],
+            ["Christmas Edition", false]
         ]);
         assert.ok(lobby.questionPackCounts.astronomy >= 500, "Astronomy should have at least 500 questions");
         assert.ok(lobby.questionPacks.every(pack => Object.keys(pack).sort().join(",") === "enabled,id,name"));

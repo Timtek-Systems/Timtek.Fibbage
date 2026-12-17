@@ -64,7 +64,7 @@ If this removes the host, a ready, connected player takes over.
 The host picks a round count and can start manually once three connected players are
 ready, or choose a future date and time with **Schedule start**.
 Under **Question packs**, the host can enable any combination of General Trivia, Harry
-Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, The Avengers, and Astronomy.
+Potter, Dune, Star Wars, Star Trek, The Simpsons, Futurama, The Avengers, Astronomy, Electronics, Ocean Signal, Graphic Design, and Christmas Edition.
 General Trivia starts enabled; each themed pack has at least 100 questions, and Astronomy
 has more than 500. To play a single
 theme, enable it first, then turn off General Trivia. At least one pack must stay enabled.
@@ -395,3 +395,4 @@ depending on the exchange rate.
 | 2026-12-16 | Added live completion badges for bluff submissions and votes to the presentation leaderboard. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-16 | Added a PowerShell launcher for the local operator preview with hot reload. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-16 | Added draining countdown bars to timed player screens and scheduled starts ([#15](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/15)). | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-17 | Added a Christmas Edition question pack with 281 questions and alternate answers. | Pending | 131.99 | Pending | $1.32 |
