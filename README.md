@@ -292,7 +292,7 @@ whether each player voted correctly, voted incorrectly, or did not vote. It
 never displays bluff text. The presentation uses the same operator access as the
 observer and falls back to periodic refresh if live updates are unavailable.
 
-The **Question packs** section of `/admin/games` lists every pack and lets an
+The **Question packs** page at `/admin/packs` (which does not auto-refresh) lists every pack and lets an
 operator disable or enable it for all games. Disabled packs, such as seasonal or
 special-occasion packs, stay installed but are hidden from game hosts and cannot
 be enabled. Rooms that had already selected a disabled pack stop drawing from it
