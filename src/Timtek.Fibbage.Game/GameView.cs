@@ -56,3 +56,6 @@ public sealed record AnswerView(Guid Id, string Text, bool CanVote, ImmutableArr
 
 /// <summary>A choice disclosed only after voting closes.</summary>
 public sealed record ChoiceView(Guid PlayerId, Guid? AnswerId);
+
+/// <summary>Operator-facing status of a question pack, including packs hidden from hosts.</summary>
+public sealed record QuestionPackAvailability(string Id, string Name, int QuestionCount, bool Available);

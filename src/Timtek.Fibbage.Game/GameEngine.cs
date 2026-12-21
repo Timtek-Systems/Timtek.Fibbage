@@ -18,7 +18,9 @@ public sealed class GameEngine
     private readonly QuestionHistory questionHistory;
     private readonly ImmutableArray<QuestionPack> packs;
     private readonly ImmutableDictionary<string, int> packCounts;
-    private readonly ImmutableHashSet<string> defaultPackIds;
+    private readonly IQuestionPackSettingsStore? packSettingsStore;
+    private readonly object packAvailabilityGate = new();
+    private volatile ImmutableHashSet<string> disabledPackIds = [];
 
     /// <summary>Initializes the engine with its clock, shuffle source, and question bank.</summary>
     public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<Question> questions)
@@ -41,7 +43,58 @@ public sealed class GameEngine
         questionHistory = new QuestionHistory(random, questionHistoryStore);
         this.packs = [.. packs];
         packCounts = this.packs.ToImmutableDictionary(pack => pack.Id, pack => pack.Questions.Length);
-        defaultPackIds = [this.packs[0].Id];
+    }
+
+    /// <summary>Initializes the engine with question packs, a question history store and persisted pack availability.</summary>
+    public GameEngine(TimeProvider timeProvider, Random random, IReadOnlyList<QuestionPack> packs,
+        IQuestionHistoryStore? questionHistoryStore, IQuestionPackSettingsStore? packSettingsStore)
+        : this(timeProvider, random, packs, questionHistoryStore)
+    {
+        this.packSettingsStore = packSettingsStore;
+        disabledPackIds = LoadDisabledPackIds(packSettingsStore);
+    }
+
+    /// <summary>Lists every pack with whether hosts can currently use it.</summary>
+    public ImmutableArray<QuestionPackAvailability> GetPackAvailability()
+    {
+        var disabled = disabledPackIds;
+        return [.. packs.Select(pack => new QuestionPackAvailability(
+            pack.Id, pack.Name, pack.Questions.Length, !disabled.Contains(pack.Id)))];
+    }
+
+    /// <summary>Makes a pack available to or hidden from every host; returns an error message if rejected.</summary>
+    public string? SetPackAvailable(string? packId, bool available)
+    {
+        if (packId is null || !packs.Any(pack => pack.Id == packId))
+        {
+            return "That question pack does not exist.";
+        }
+
+        lock (packAvailabilityGate)
+        {
+            var current = disabledPackIds;
+            var updated = available ? current.Remove(packId) : current.Add(packId);
+            if (updated.Count == packs.Length)
+            {
+                return "Keep at least one question pack available.";
+            }
+
+            if (updated.SetEquals(current))
+            {
+                return null;
+            }
+
+            packSettingsStore?.SaveDisabledPackIds([.. updated]);
+            disabledPackIds = updated;
+            return null;
+        }
+    }
+
+    private ImmutableHashSet<string> LoadDisabledPackIds(IQuestionPackSettingsStore? store)
+    {
+        var saved = store?.LoadDisabledPackIds() ?? [];
+        var known = saved.Where(id => packs.Any(pack => pack.Id == id)).ToImmutableHashSet();
+        return known.Count == packs.Length ? [] : known;
     }
 
     /// <summary>Applies a game action to an immutable room state.</summary>
@@ -106,6 +159,7 @@ public sealed class GameEngine
         var playersNeeded = PlayersNeededToStart(state);
         var inLobby = state.Phase == GamePhase.Lobby;
         var totalRounds = inLobby ? GetLobbyRounds(state) : state.Questions.Length;
+        var disabled = disabledPackIds;
         var enabledPackIds = GetEnabledPackIds(state);
         return new GameView(state.Phase, now, state.DeadlineUtc, state.RoundNumber, totalRounds, playersNeeded,
             player?.Id, state.HostId, round?.Question.Category, round?.Question.Prompt, seats, answers,
@@ -114,7 +168,7 @@ public sealed class GameEngine
             CountdownStartedUtc = state.PhaseStartedUtc,
             ScheduledStart = state.ScheduledStart,
             ScheduledStartMissed = state.ScheduledStartMissed,
-            QuestionPacks = inLobby ? [.. packs.Select(pack => new QuestionPackView(
+            QuestionPacks = inLobby ? [.. packs.Where(pack => !disabled.Contains(pack.Id)).Select(pack => new QuestionPackView(
                 pack.Id, pack.Name, enabledPackIds.Contains(pack.Id)))] : [],
             QuestionPackCounts = inLobby ? packCounts : ImmutableDictionary<string, int>.Empty,
             HostOwnerId = state.HostOwnerId ?? state.HostId,
@@ -384,7 +438,7 @@ public sealed class GameEngine
             return new GameResult(state, "Only the lobby host can change question packs.");
         }
 
-        if (action.PackId is not { } id || !packs.Any(pack => pack.Id == id))
+        if (action.PackId is not { } id || !packs.Any(pack => pack.Id == id) || disabledPackIds.Contains(id))
         {
             return new GameResult(state, "That question pack is not available.");
         }
@@ -455,7 +509,13 @@ public sealed class GameEngine
         return new GameResult(state.ScheduledStart is null ? state : state with { ScheduledStart = null, PhaseStartedUtc = null });
     }
 
-    private ImmutableHashSet<string> GetEnabledPackIds(GameState state) => state.EnabledPackIds ?? defaultPackIds;
+    private ImmutableHashSet<string> GetEnabledPackIds(GameState state)
+    {
+        var disabled = disabledPackIds;
+        var selected = state.EnabledPackIds ?? ImmutableHashSet.Create(packs[0].Id);
+        var enabled = selected.Except(disabled);
+        return enabled.Count > 0 ? enabled : ImmutableHashSet.Create(packs.First(pack => !disabled.Contains(pack.Id)).Id);
+    }
 
     private IEnumerable<Question> GetEnabledQuestions(GameState state)
     {
