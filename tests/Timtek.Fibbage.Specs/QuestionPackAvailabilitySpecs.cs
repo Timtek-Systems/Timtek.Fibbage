@@ -27,6 +27,7 @@ internal sealed class PackAvailabilityContext
     public GameState Lobby { get; init; }
     public string PackId { get; init; }
     public bool Available { get; init; }
+    public string[] RequestedAvailablePackIds { get; init; }
     public string Error { get; set; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
@@ -44,6 +45,13 @@ internal sealed class PackAvailabilityContextBuilder
     private string[] selectedPackIds;
     private string packId = "dune";
     private bool available;
+    private string[] requestedAvailablePackIds = [];
+
+    internal PackAvailabilityContextBuilder SavingAvailablePacks(params string[] ids)
+    {
+        requestedAvailablePackIds = ids;
+        return this;
+    }
 
     internal PackAvailabilityContextBuilder WithSavedDisabledPacks(params string[] ids)
     {
@@ -95,7 +103,8 @@ internal sealed class PackAvailabilityContextBuilder
         };
         return new PackAvailabilityContext
         {
-            Engine = engine, Store = store, Lobby = lobby, PackId = packId, Available = available
+            Engine = engine, Store = store, Lobby = lobby, PackId = packId, Available = available,
+            RequestedAvailablePackIds = requestedAvailablePackIds
         };
     }
 
@@ -135,6 +144,49 @@ internal class when_the_operator_disables_a_pack : with_pack_availability_contex
     It should_report_the_pack_as_unavailable_to_the_operator = () => Context.UnavailablePackIds.SequenceEqual(["dune"]).ShouldBeTrue();
     It should_still_list_every_pack_to_the_operator = () => Context.Availability.Length.ShouldEqual(3);
     It should_persist_the_disabled_pack = () => Context.Store.Saved.SequenceEqual(["dune"]).ShouldBeTrue();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("QuestionPackAvailability", "GameEngine")]
+internal class when_the_operator_saves_a_set_of_available_packs : with_pack_availability_context
+{
+    Establish context = () => Context = ContextBuilder.WithPacksAlreadyDisabled("dune").SavingAvailablePacks("dune", "star-trek").Build();
+    Because of = () =>
+    {
+        Context.Error = Context.Engine.SetAvailablePacks(Context.RequestedAvailablePackIds);
+        Context.Availability = Context.Engine.GetPackAvailability();
+    };
+    It should_accept_the_change = () => Context.Error.ShouldBeNull();
+    It should_disable_only_the_packs_left_out = () => Context.UnavailablePackIds.SequenceEqual(["general"]).ShouldBeTrue();
+    It should_persist_the_disabled_packs = () => Context.Store.Saved.SequenceEqual(["general"]).ShouldBeTrue();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("QuestionPackAvailability", "GameEngine")]
+internal class when_the_operator_saves_a_set_with_no_available_packs : with_pack_availability_context
+{
+    Establish context = () => Context = ContextBuilder.WithPacksAlreadyDisabled("dune").SavingAvailablePacks().Build();
+    Because of = () =>
+    {
+        Context.Error = Context.Engine.SetAvailablePacks(Context.RequestedAvailablePackIds);
+        Context.Availability = Context.Engine.GetPackAvailability();
+    };
+    It should_reject_the_change = () => Context.Error.ShouldEqual("Keep at least one question pack available.");
+    It should_leave_the_existing_availability_unchanged = () => Context.UnavailablePackIds.SequenceEqual(["dune"]).ShouldBeTrue();
+}
+
+[Subject(typeof(GameEngine))]
+[Tags("QuestionPackAvailability", "GameEngine")]
+internal class when_the_operator_saves_a_set_containing_an_unknown_pack : with_pack_availability_context
+{
+    Establish context = () => Context = ContextBuilder.SavingAvailablePacks("general", "not-a-pack").Build();
+    Because of = () =>
+    {
+        Context.Error = Context.Engine.SetAvailablePacks(Context.RequestedAvailablePackIds);
+        Context.Availability = Context.Engine.GetPackAvailability();
+    };
+    It should_reject_the_change = () => Context.Error.ShouldEqual("That question pack does not exist.");
+    It should_leave_the_existing_availability_unchanged = () => Context.UnavailablePackIds.ShouldBeEmpty();
 }
 
 [Subject(typeof(GameEngine))]
@@ -321,12 +373,20 @@ internal sealed class PackRoomsContext
     public List<Guid> Notified { get; init; }
     public Guid[] RoomIds { get; init; }
     public string PackId { get; init; }
+    public string[] RequestedAvailablePackIds { get; init; }
     public string Error { get; set; }
 }
 
 internal sealed class PackRoomsContextBuilder
 {
     private string packId = "dune";
+    private string[] requestedAvailablePackIds = [];
+
+    internal PackRoomsContextBuilder SavingAvailablePacks(params string[] ids)
+    {
+        requestedAvailablePackIds = ids;
+        return this;
+    }
 
     internal PackRoomsContextBuilder ChangingPack(string id)
     {
@@ -349,7 +409,7 @@ internal sealed class PackRoomsContextBuilder
             return Task.CompletedTask;
         });
         Guid[] roomIds = [rooms.Create().Id, rooms.Create().Id];
-        return new PackRoomsContext { Rooms = rooms, Notified = notified, RoomIds = roomIds, PackId = packId };
+        return new PackRoomsContext { Rooms = rooms, Notified = notified, RoomIds = roomIds, PackId = packId, RequestedAvailablePackIds = requestedAvailablePackIds };
     }
 }
 
@@ -376,6 +436,27 @@ internal class when_the_operator_disables_a_pack_while_rooms_are_open : with_pac
     It should_accept_the_change = () => Context.Error.ShouldBeNull();
     It should_tell_every_open_room_to_refresh = () => Context.Notified.OrderBy(id => id)
         .SequenceEqual(Context.RoomIds.OrderBy(id => id)).ShouldBeTrue();
+}
+
+[Subject(typeof(GameRooms))]
+[Tags("QuestionPackAvailability", "GameRooms")]
+internal class when_the_operator_saves_available_packs_while_rooms_are_open : with_pack_rooms_context
+{
+    Establish context = () => Context = ContextBuilder.SavingAvailablePacks("general").Build();
+    Because of = () => Context.Error = Context.Rooms.SetAvailableQuestionPacksAsync(Context.RequestedAvailablePackIds).GetAwaiter().GetResult();
+    It should_accept_the_change = () => Context.Error.ShouldBeNull();
+    It should_tell_every_open_room_to_refresh = () => Context.Notified.OrderBy(id => id)
+        .SequenceEqual(Context.RoomIds.OrderBy(id => id)).ShouldBeTrue();
+}
+
+[Subject(typeof(GameRooms))]
+[Tags("QuestionPackAvailability", "GameRooms")]
+internal class when_the_operator_saves_an_invalid_pack_set_while_rooms_are_open : with_pack_rooms_context
+{
+    Establish context = () => Context = ContextBuilder.SavingAvailablePacks().Build();
+    Because of = () => Context.Error = Context.Rooms.SetAvailableQuestionPacksAsync(Context.RequestedAvailablePackIds).GetAwaiter().GetResult();
+    It should_reject_the_change = () => Context.Error.ShouldNotBeNull();
+    It should_not_notify_any_room = () => Context.Notified.ShouldBeEmpty();
 }
 
 [Subject(typeof(GameRooms))]

@@ -293,7 +293,9 @@ never displays bluff text. The presentation uses the same operator access as the
 observer and falls back to periodic refresh if live updates are unavailable.
 
 The **Question packs** page at `/admin/packs` (which does not auto-refresh) lists every pack and lets an
-operator disable or enable it for all games. Disabled packs, such as seasonal or
+operator disable or enable it for all games. Each pack has a slider that reads
+**Enabled** or **Disabled**; changes are applied together with the **Save** button, so the
+page does not reload while you work down the list. Disabled packs, such as seasonal or
 special-occasion packs, stay installed but are hidden from game hosts and cannot
 be enabled. Rooms that had already selected a disabled pack stop drawing from it
 the next time a game starts; games in progress are unaffected. At least one pack
@@ -405,3 +407,4 @@ depending on the exchange rate.
 | 2026-12-16 | Added draining countdown bars to timed player screens and scheduled starts ([#15](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/15)). | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-17 | Added a Christmas Edition question pack with 281 questions and alternate answers. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-21 | Let operators disable or enable question packs globally from the game dashboard ([#19](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/19)). | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-21 | Replaced per-pack enable/disable buttons with Enabled/Disabled slider toggles and a single Save button so the page no longer reloads to the top. | Pending | 131.99 | Pending | $1.32 |

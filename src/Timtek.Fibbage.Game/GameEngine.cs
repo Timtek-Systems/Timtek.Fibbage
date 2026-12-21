@@ -90,6 +90,34 @@ public sealed class GameEngine
         }
     }
 
+    /// <summary>Makes exactly the listed packs available to every host; returns an error message if rejected.</summary>
+    public string? SetAvailablePacks(IReadOnlyCollection<string> availablePackIds)
+    {
+        var knownIds = packs.Select(pack => pack.Id).ToHashSet();
+        if (availablePackIds.Any(id => !knownIds.Contains(id)))
+        {
+            return "That question pack does not exist.";
+        }
+
+        var updated = knownIds.Except(availablePackIds).ToImmutableHashSet();
+        if (updated.Count == packs.Length)
+        {
+            return "Keep at least one question pack available.";
+        }
+
+        lock (packAvailabilityGate)
+        {
+            if (updated.SetEquals(disabledPackIds))
+            {
+                return null;
+            }
+
+            packSettingsStore?.SaveDisabledPackIds([.. updated]);
+            disabledPackIds = updated;
+            return null;
+        }
+    }
+
     private ImmutableHashSet<string> LoadDisabledPackIds(IQuestionPackSettingsStore? store)
     {
         var saved = store?.LoadDisabledPackIds() ?? [];

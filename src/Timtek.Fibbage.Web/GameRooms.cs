@@ -38,6 +38,17 @@ public sealed class GameRooms
         return error;
     }
 
+    internal async Task<string?> SetAvailableQuestionPacksAsync(IReadOnlyCollection<string> availablePackIds)
+    {
+        var error = engine.SetAvailablePacks(availablePackIds);
+        if (error is null)
+        {
+            await Task.WhenAll(GetActiveRooms().Select(room => notify(room.Id)));
+        }
+
+        return error;
+    }
+
     internal GameRoom? Create()
     {
         lock (gate)
