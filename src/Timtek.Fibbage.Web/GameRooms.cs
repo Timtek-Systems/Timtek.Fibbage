@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Timtek.Fibbage.Game;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,6 +23,19 @@ public sealed class GameRooms
         this.timeProvider = timeProvider;
         this.notify = notify;
         this.logger = logger ?? NullLogger<GameRoom>.Instance;
+    }
+
+    internal ImmutableArray<QuestionPackAvailability> GetQuestionPacks() => engine.GetPackAvailability();
+
+    internal async Task<string?> SetQuestionPackAvailableAsync(string? packId, bool available)
+    {
+        var error = engine.SetPackAvailable(packId, available);
+        if (error is null)
+        {
+            await Task.WhenAll(GetActiveRooms().Select(room => notify(room.Id)));
+        }
+
+        return error;
     }
 
     internal GameRoom? Create()

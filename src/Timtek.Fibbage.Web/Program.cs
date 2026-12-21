@@ -82,8 +82,10 @@ builder.Services.AddSingleton(services =>
 {
     var clock = services.GetRequiredService<TimeProvider>();
     var random = services.GetRequiredService<Random>();
-    var history = new QuestionHistoryFile(new FileSystem(), historyDirectory);
-    return new GameEngine(clock, random, packs, history);
+    var fileSystem = new FileSystem();
+    var history = new QuestionHistoryFile(fileSystem, historyDirectory);
+    var packSettings = new QuestionPackSettingsFile(fileSystem, historyDirectory);
+    return new GameEngine(clock, random, packs, history, packSettings);
 });
 
 var signalrPath = Path.Combine(AppContext.BaseDirectory, "vendor", "signalr.js");

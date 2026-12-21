@@ -292,6 +292,14 @@ whether each player voted correctly, voted incorrectly, or did not vote. It
 never displays bluff text. The presentation uses the same operator access as the
 observer and falls back to periodic refresh if live updates are unavailable.
 
+The **Question packs** section of `/admin/games` lists every pack and lets an
+operator disable or enable it for all games. Disabled packs, such as seasonal or
+special-occasion packs, stay installed but are hidden from game hosts and cannot
+be enabled. Rooms that had already selected a disabled pack stop drawing from it
+the next time a game starts; games in progress are unaffected. At least one pack
+must stay available. The setting is saved in `disabled-question-packs.json` in
+the same directory as the question history, so it survives restarts.
+
 `/admin/metrics` is a separate live dashboard with compact cards pairing current
 readings with rolling charts for rooms, players, connections, process CPU, and
 working set. The dashboard also shows configured room and connection limits, rooms
@@ -396,3 +404,4 @@ depending on the exchange rate.
 | 2026-12-16 | Added a PowerShell launcher for the local operator preview with hot reload. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-16 | Added draining countdown bars to timed player screens and scheduled starts ([#15](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/15)). | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-17 | Added a Christmas Edition question pack with 281 questions and alternate answers. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-21 | Let operators disable or enable question packs globally from the game dashboard ([#19](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/19)). | Pending | 131.99 | Pending | $1.32 |

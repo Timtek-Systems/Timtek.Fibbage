@@ -27,4 +27,40 @@
     <div id="operator-content">
         @await Html.PartialAsync("_Snapshot", Model)
     </div>
+    @if (Model.Observation is null)
+    {
+        <section aria-labelledby="operator-packs">
+            <h2 id="operator-packs">Question packs</h2>
+            <p class="operator-note">Disabled packs are hidden from game hosts and cannot be enabled. Games already in progress are not affected.</p>
+            @if (Model.PackError is { } packError)
+            {
+                <p id="error" role="alert">@packError</p>
+            }
+            <div class="operator-table" tabindex="0" role="region" aria-labelledby="operator-packs">
+                <table>
+                    <thead>
+                        <tr><th scope="col">Pack</th><th scope="col">Questions</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var pack in Model.QuestionPacks)
+                        {
+                            <tr>
+                                <th scope="row">@pack.Name</th>
+                                <td>@pack.QuestionCount</td>
+                                <td>@(pack.Available ? "Available to hosts" : "Disabled")</td>
+                                <td>
+                                    <form method="post" action="@Url.Page("/Admin/Games", "QuestionPack")">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="packId" value="@pack.Id">
+                                        <input type="hidden" name="available" value="@((!pack.Available).ToString().ToLowerInvariant())">
+                                        <button type="submit" class="secondary" aria-label="@(pack.Available ? "Disable" : "Enable") the @pack.Name pack">@(pack.Available ? "Disable" : "Enable")</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
 </main>
