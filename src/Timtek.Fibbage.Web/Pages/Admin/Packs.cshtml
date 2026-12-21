@@ -18,29 +18,34 @@
     {
         <p id="error" role="alert">@packError</p>
     }
-    <div class="operator-table" tabindex="0" role="region" aria-label="Question packs">
-        <table>
-            <thead>
-                <tr><th scope="col">Pack</th><th scope="col">Questions</th><th scope="col">Status</th><th scope="col">Action</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var pack in Model.QuestionPacks)
-                {
-                    <tr>
-                        <th scope="row">@pack.Name</th>
-                        <td>@pack.QuestionCount</td>
-                        <td>@(pack.Available ? "Available to hosts" : "Disabled")</td>
-                        <td>
-                            <form method="post" action="@Url.Page("/Admin/Packs")">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="packId" value="@pack.Id">
-                                <input type="hidden" name="available" value="@((!pack.Available).ToString().ToLowerInvariant())">
-                                <button type="submit" class="secondary" aria-label="@(pack.Available ? "Disable" : "Enable") the @pack.Name pack">@(pack.Available ? "Disable" : "Enable")</button>
-                            </form>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+    <form method="post" action="@Url.Page("/Admin/Packs")">
+        @Html.AntiForgeryToken()
+        <div class="operator-table" tabindex="0" role="region" aria-label="Question packs">
+            <table>
+                <thead>
+                    <tr><th scope="col">Pack</th><th scope="col">Questions</th><th scope="col">Availability</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var pack in Model.QuestionPacks)
+                    {
+                        <tr>
+                            <th scope="row">@pack.Name</th>
+                            <td>@pack.QuestionCount</td>
+                            <td>
+                                <label class="pack-switch">
+                                    <input type="checkbox" role="switch" name="availablePackIds" value="@pack.Id" checked="@pack.Available" aria-label="@pack.Name pack availability">
+                                    <span class="pack-switch-track" aria-hidden="true">
+                                        <span class="pack-switch-on">Enabled</span>
+                                        <span class="pack-switch-off">Disabled</span>
+                                        <span class="pack-switch-knob"></span>
+                                    </span>
+                                </label>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p><button type="submit">Save</button></p>
+    </form>
 </main>

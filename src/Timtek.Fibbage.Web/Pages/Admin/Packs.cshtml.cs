@@ -28,10 +28,10 @@ public sealed class PacksModel(GameRooms rooms, OperatorAccess access) : PageMod
     /// <summary>Lists every question pack with its availability.</summary>
     public void OnGet() => QuestionPacks = rooms.GetQuestionPacks();
 
-    /// <summary>Enables or disables a question pack for every game host.</summary>
-    public async Task<IActionResult> OnPostAsync([FromForm] string? packId, [FromForm] bool available)
+    /// <summary>Applies the submitted set of available packs in one change; unsubmitted packs become disabled.</summary>
+    public async Task<IActionResult> OnPostAsync([FromForm] string[]? availablePackIds)
     {
-        PackError = await rooms.SetQuestionPackAvailableAsync(packId, available);
+        PackError = await rooms.SetAvailableQuestionPacksAsync(availablePackIds ?? []);
         if (PackError is null)
         {
             return RedirectToPage("/Admin/Packs");
