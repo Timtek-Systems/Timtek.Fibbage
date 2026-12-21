@@ -1,0 +1,46 @@
+@page "/admin/packs"
+@model Timtek.Fibbage.Web.Pages.Admin.PacksModel
+<header class="masthead">
+    <img class="masthead-logo" src="/timtek-logo.png" width="56" alt="Timtek Systems logo">
+    <div class="masthead-intro">
+        <p class="eyebrow">Timtek Fibbage</p>
+        <h1>Question packs</h1>
+    </div>
+</header>
+<main class="operator-dashboard">
+    <nav class="operator-nav" aria-label="Operator dashboards">
+        <a href="/admin/games">Game dashboard</a>
+        <a href="/admin/packs" aria-current="page">Question packs</a>
+        <a href="/admin/metrics">Metrics</a>
+    </nav>
+    <p class="operator-note">Disabled packs are hidden from game hosts and cannot be enabled. Games already in progress are not affected. This page does not refresh automatically.</p>
+    @if (Model.PackError is { } packError)
+    {
+        <p id="error" role="alert">@packError</p>
+    }
+    <div class="operator-table" tabindex="0" role="region" aria-label="Question packs">
+        <table>
+            <thead>
+                <tr><th scope="col">Pack</th><th scope="col">Questions</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var pack in Model.QuestionPacks)
+                {
+                    <tr>
+                        <th scope="row">@pack.Name</th>
+                        <td>@pack.QuestionCount</td>
+                        <td>@(pack.Available ? "Available to hosts" : "Disabled")</td>
+                        <td>
+                            <form method="post" action="@Url.Page("/Admin/Packs")">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="packId" value="@pack.Id">
+                                <input type="hidden" name="available" value="@((!pack.Available).ToString().ToLowerInvariant())">
+                                <button type="submit" class="secondary" aria-label="@(pack.Available ? "Disable" : "Enable") the @pack.Name pack">@(pack.Available ? "Disable" : "Enable")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</main>
