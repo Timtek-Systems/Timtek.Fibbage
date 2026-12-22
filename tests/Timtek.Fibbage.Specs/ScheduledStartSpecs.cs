@@ -12,7 +12,7 @@ internal sealed class ScheduledStartContext
     public ScheduledStart ExpectedSchedule { get; init; }
     public DateTime ExpectedCountdownStart { get; init; }
     public int ExpectedRounds { get; set; }
-    public DateTime? ExpectedPreviewDeadline { get; init; }
+    public DateTime? ExpectedWritingDeadline { get; init; }
     public GameResult Result { get; set; }
     public GameView View { get; set; }
 }
@@ -34,7 +34,7 @@ internal sealed class ScheduledStartContextBuilder
         Session = Guest.Session,
         ExpectedSchedule = new ScheduledStart(Now.AddMinutes(5)),
         ExpectedCountdownStart = Now,
-        ExpectedPreviewDeadline = Now.AddSeconds(5)
+        ExpectedWritingDeadline = Now.AddSeconds(30)
     };
 
     private ScheduledStartContextBuilder WithScheduleStartingAt(DateTime startsAtUtc)
@@ -226,9 +226,9 @@ internal class when_the_scheduled_start_is_due_with_three_ready_players_and_an_u
 {
     Establish context = () => Context = ContextBuilder.WithScheduleDueNow().WithLobbyRounds(1).WithUnreadyGuest().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It starts_the_scheduled_rounds_with_a_full_question_preview = () =>
+    It starts_the_scheduled_rounds_with_a_full_writing_window = () =>
         (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.DeadlineUtc, Context.Result.State.ScheduledStart)
-        .ShouldEqual((GamePhase.Question, 1, Context.ExpectedPreviewDeadline, null));
+        .ShouldEqual((GamePhase.Writing, 1, Context.ExpectedWritingDeadline, null));
     It should_include_only_ready_players = () => Context.Result.State.Players.SequenceEqual(Context.State.Players.Take(3)).ShouldBeTrue();
 }
 
@@ -240,7 +240,7 @@ internal class when_the_host_attempts_to_change_rounds_as_the_scheduled_start_be
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It rejects_the_change = () => Context.Result.Error.ShouldNotBeNull();
     It starts_with_the_previously_selected_round_count = () =>
-        (Context.Result.State.Phase, Context.Result.State.Questions.Length).ShouldEqual((GamePhase.Question, 2));
+        (Context.Result.State.Phase, Context.Result.State.Questions.Length).ShouldEqual((GamePhase.Writing, 2));
 }
 
 [Subject(typeof(GameEngine))]
@@ -283,7 +283,7 @@ internal class when_the_host_manually_starts_before_the_scheduled_time : with_sc
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
     It starts_with_the_lobby_round_count_and_clears_the_schedule = () =>
         (Context.Result.State.Phase, Context.Result.State.Questions.Length, Context.Result.State.ScheduledStart)
-        .ShouldEqual((GamePhase.Question, 1, null));
+        .ShouldEqual((GamePhase.Writing, 1, null));
 }
 
 [Subject(typeof(GameEngine))]

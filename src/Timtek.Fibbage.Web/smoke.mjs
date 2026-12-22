@@ -961,7 +961,7 @@ test("question history is shared by rooms and survives a server restart", { time
             const host = browsers[0].client;
             assert.equal(await host.invoke("Start"), null);
             const view = await host.invoke("GetState");
-            assert.equal(view.phase, "Question");
+            assert.equal(view.phase, "Writing");
             return view.prompt.trim();
         } finally {
             await Promise.all(browsers.map(({ client }) => client.stop()));
@@ -1331,7 +1331,7 @@ test("three browsers can play, reconnect, score, and start over", { timeout: 100
         assert.deepEqual(updated.scheduledStart, scheduled.scheduledStart);
         assert.equal(await host.client.invoke("SetPackEnabled", "astronomy", true), null);
         assert.equal(await host.client.invoke("SetPackEnabled", "star-wars", false), null);
-        const started = await waitForPhase(guest, "Question");
+        const started = await waitForPhase(guest, "Writing");
         assert.equal(started.totalRounds, 5);
         assert.equal(started.category, "Astronomy");
         assert.equal(started.scheduledStart, null);

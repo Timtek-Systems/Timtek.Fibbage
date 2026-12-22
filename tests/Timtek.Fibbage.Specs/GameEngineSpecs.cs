@@ -672,8 +672,10 @@ internal class when_the_host_starts_a_game_with_three_connected_ready_players : 
 {
     Establish context = () => Context = ContextBuilder.StartGame(asHost: true).Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It opens_the_question_preview = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Question);
-    It schedules_five_seconds_for_the_preview = () => Context.Result.State.DeadlineUtc.ShouldEqual(GameContext.Now.AddSeconds(5));
+    It should_open_bluff_entry_with_the_question = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Writing);
+    It should_start_the_full_writing_countdown_immediately = () =>
+        (Context.Result.State.PhaseStartedUtc, Context.Result.State.DeadlineUtc)
+        .ShouldEqual((GameContext.Now, GameContext.Now.AddSeconds(30)));
 }
 
 [Tags("GameEngine", "Readiness")]
@@ -690,7 +692,7 @@ internal class when_an_unready_host_starts_with_three_ready_players : with_game_
 {
     Establish context = () => Context = ContextBuilder.StartGame(asHost: true).WithUnreadyHostAndThreeReadyPlayers().Build();
     Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
-    It should_open_the_question_preview = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Question);
+    It should_open_bluff_entry_with_the_question = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Writing);
     It should_include_only_ready_players = () => Context.Result.State.Players.SequenceEqual(Context.State.Players.Skip(1)).ShouldBeTrue();
     It should_give_host_controls_to_the_first_eligible_player = () => Context.Result.State.HostId.ShouldEqual(Context.State.Players[1].Id);
     It should_transfer_ownership_to_the_new_host = () => Context.Result.State.HostOwnerId.ShouldEqual(Context.Result.State.HostId);

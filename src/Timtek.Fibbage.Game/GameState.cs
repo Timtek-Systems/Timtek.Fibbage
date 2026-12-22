@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Timtek.Fibbage.Game;
 
 /// <summary>Stages of the server-authoritative game.</summary>
-public enum GamePhase { Lobby, Question, Writing, Voting, Reveal, Intermission, Finished }
+public enum GamePhase { Lobby, Writing, Voting, Reveal, Intermission, Finished }
 
 /// <summary>A question bank entry, including data withheld until the reveal.</summary>
 public sealed record Question(string Category, string Prompt, string CorrectAnswer, string Explanation)

@@ -408,3 +408,4 @@ depending on the exchange rate.
 | 2026-12-17 | Added a Christmas Edition question pack with 281 questions and alternate answers. | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-21 | Let operators disable or enable question packs globally from the game dashboard ([#19](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/19)). | Pending | 131.99 | Pending | $1.32 |
 | 2026-12-21 | Replaced per-pack enable/disable buttons with Enabled/Disabled slider toggles and a single Save button so the page no longer reloads to the top. | Pending | 131.99 | Pending | $1.32 |
+| 2026-12-22 | Removed the separate question preview so bluff entry and the 30-second countdown start as soon as each question appears ([#18](https://github.com/Timtek-Systems/Timtek.Fibbage/issues/18)). | Pending | 131.99 | Pending | $1.32 |

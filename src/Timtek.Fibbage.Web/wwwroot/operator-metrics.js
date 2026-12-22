@@ -8,7 +8,6 @@ const localTime = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeS
 const chartTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 const phaseLabels = {
     Lobby: "Lobby",
-    Question: "Question",
     Writing: "Writing",
     Voting: "Voting",
     Reveal: "Reveal",
