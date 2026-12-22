@@ -162,3 +162,14 @@ internal class when_all_eligible_questions_have_been_shown_across_rooms : with_q
     It should_show_the_oldest_question_not_already_used_in_the_same_game = () => Context.Result.State.Round.Question
         .ShouldEqual(Context.ExpectedQuestion);
 }
+
+[Subject(typeof(GameEngine))]
+[Tags("GameEngine")]
+internal class when_the_intermission_ends_and_the_next_round_begins : with_question_history_context
+{
+    Establish context = () => Context = ContextBuilder.WithAnotherRoomShowingThePlannedQuestion().Build();
+    Because of = () => Context.Result = Context.Engine.Apply(Context.State, Context.Action);
+    It should_open_bluff_entry_with_the_question = () => Context.Result.State.Phase.ShouldEqual(GamePhase.Writing);
+    It should_start_the_full_writing_countdown_immediately = () =>
+        (Context.Result.State.DeadlineUtc - Context.Result.State.PhaseStartedUtc).ShouldEqual(TimeSpan.FromSeconds(30));
+}

@@ -38,7 +38,6 @@ public sealed class GamesModel(GameRooms rooms, OperatorAccess access, TimeProvi
         GamePhase.Lobby when room.ScheduledStartMissed => "Lobby (missed start)",
         GamePhase.Lobby when room.OnlinePlayers == 0 => "Empty lobby",
         GamePhase.Lobby => "Lobby",
-        GamePhase.Question => "Question",
         GamePhase.Writing => "Writing bluffs",
         GamePhase.Voting => "Voting",
         GamePhase.Reveal => "Score reveal",

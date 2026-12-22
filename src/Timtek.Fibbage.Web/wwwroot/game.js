@@ -8,7 +8,6 @@ const connection = new signalR.HubConnectionBuilder()
     .build();
 
 const phaseLabels = {
-    Question: "Question preview",
     Writing: "Write your bluff",
     Voting: "Vote for the truth",
     Reveal: "Round results",

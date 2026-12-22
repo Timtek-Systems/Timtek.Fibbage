@@ -12,6 +12,7 @@ public sealed class GameEngine
     private const int FooledPlayerPoints = 500;
     private const int AbstentionPenalty = 500;
     private static readonly TimeSpan HostReconnectGracePeriod = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan WritingWindow = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan VotingWindow = TimeSpan.FromSeconds(20);
     private readonly TimeProvider timeProvider;
     private readonly Random random;
@@ -690,7 +691,6 @@ public sealed class GameEngine
 
         return state.Phase switch
         {
-            GamePhase.Question => state with { Phase = GamePhase.Writing, PhaseStartedUtc = now, DeadlineUtc = now.AddSeconds(30) },
             GamePhase.Writing => OpenVoting(state, now),
             GamePhase.Voting => Reveal(state, now),
             GamePhase.Reveal when state.RoundNumber == state.Questions.Length =>
@@ -733,9 +733,9 @@ public sealed class GameEngine
         var question = questions[state.RoundNumber];
         return state with
         {
-            Phase = GamePhase.Question,
+            Phase = GamePhase.Writing,
             PhaseStartedUtc = now,
-            DeadlineUtc = now.AddSeconds(5),
+            DeadlineUtc = now.Add(WritingWindow),
             RoundNumber = state.RoundNumber + 1,
             Questions = questions,
             Round = new Round(question, [], [], ImmutableDictionary<Guid, int>.Empty)

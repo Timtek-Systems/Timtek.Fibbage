@@ -10,9 +10,6 @@ internal sealed class RoomDisplayContext
     public Guid RoomId { get; init; }
     public GameState State { get; init; }
     public RoomDisplayView View { get; set; }
-    public GameEngine Engine { get; init; }
-    public Tick Tick { get; init; }
-    public GameState NextState { get; set; }
     public DisplayPlayer[] ExpectedPlayers { get; init; }
     public string[] ExpectedCompletedPlayers { get; init; }
     public (string Category, string Prompt, string Truth, string Explanation) ExpectedQuestion { get; init; }
@@ -51,8 +48,6 @@ internal sealed class RoomDisplayContextBuilder
         };
         var started = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
         DateTime? deadline = phase == GamePhase.Finished ? null : started.AddSeconds(20);
-        var clock = new FixedClock(deadline ?? started);
-        var engine = new GameEngine(clock, new Random(0), new List<Question> { question });
         var state = new GameState
         {
             Phase = phase,
@@ -68,12 +63,8 @@ internal sealed class RoomDisplayContextBuilder
         {
             RoomId = Guid.NewGuid(),
             State = state,
-            Engine = engine,
-            Tick = new Tick(),
             ExpectedCompletedPlayers = expectedCompletedPlayers,
-            ExpectedTiming = phase == GamePhase.Question
-                ? (deadline, deadline?.AddSeconds(30))
-                : (deadline.HasValue ? started : null, deadline),
+            ExpectedTiming = (deadline.HasValue ? started : null, deadline),
             ExpectedQuestion = (question.Category, question.Prompt,
                 revealed ? question.CorrectAnswer : null, revealed ? question.Explanation : null),
             ExpectedPlayers = phase switch
@@ -98,11 +89,6 @@ internal sealed class RoomDisplayContextBuilder
                 ]
             }
         };
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }
 
@@ -176,14 +162,4 @@ internal class when_presenting_a_finished_room_with_tied_scores : with_room_disp
     Because of = () => Context.View = RoomDisplayView.Create(Context.RoomId, Context.State);
     It should_show_final_ranks_using_the_games_tie_break_rules = () =>
         Context.View.Players.AsEnumerable().ShouldEqual(Context.ExpectedPlayers);
-}
-
-[Subject(typeof(GameEngine))]
-[Tags("GameEngine", "RoomDisplay")]
-internal class when_the_question_preview_ends_and_the_writing_timer_begins : with_room_display_context
-{
-    Establish context = () => Context = ContextBuilder.InPhase(GamePhase.Question).Build();
-    Because of = () => Context.NextState = Context.Engine.Apply(Context.State, Context.Tick).State;
-    It should_start_a_full_writing_window_at_the_time_of_transition = () =>
-        (Context.NextState.PhaseStartedUtc, Context.NextState.DeadlineUtc).ShouldEqual(Context.ExpectedTiming);
 }
